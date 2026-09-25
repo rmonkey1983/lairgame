@@ -17,6 +17,14 @@ export function AppRoutes() {
     <Route element={<StaffGate />}>
       <Route path="/admin/games" element={<AdminGamesPage />} />
       <Route path="/admin/games/:gameCode" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/experience" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/tables" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/players" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/liar-brain" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/events" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/roles" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/advanced" element={<AdminGamePage />} />
+      <Route path="/admin/games/:gameCode/danger" element={<AdminGamePage />} />
     </Route>
     <Route path="/admin" element={<Navigate to="/admin/games" replace />} />
     <Route path="*" element={<NotFoundPage />} />

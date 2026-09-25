@@ -1,0 +1,14 @@
+begin;
+select plan(10);
+select has_table('public','game_scenario_truth','Game-scoped authority exists');
+select has_column('public','game_scenario_truth','game_id','Game ownership exists');
+select col_not_null('public','game_scenario_truth','truth_fingerprint','fingerprint required');
+select col_not_null('public','game_scenario_truth','truth_snapshot','snapshot required');
+select has_index('public','game_scenario_truth','game_scenario_truth_game_id_key','one slot per Game');
+select has_function('public','save_game_scenario_truth',ARRAY['uuid','text','text','uuid','uuid','text','text','text','jsonb'],'staff save RPC exists');
+select has_function('public','lock_game_scenario_truth',ARRAY['uuid','text'],'staff lock RPC exists');
+select is(true,(select relrowsecurity from pg_class where oid='public.game_scenario_truth'::regclass),'RLS enabled');
+select is(false,has_table_privilege('anon','public.game_scenario_truth','SELECT'),'anon cannot read truth');
+select is(false,has_table_privilege('authenticated','public.game_scenario_truth','INSERT'),'authenticated cannot write directly');
+select * from finish();
+rollback;

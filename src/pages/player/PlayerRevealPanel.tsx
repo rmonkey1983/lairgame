@@ -1,0 +1,62 @@
+import type { PlayerFinalReveal } from '../../domain/player/player.reveal'
+
+export default function PlayerRevealPanel({ reveal }: { reveal: PlayerFinalReveal }) {
+  if (reveal.source_kind === 'BBL_SCENARIO') {
+    const mark = (value: boolean | null | undefined) => value === true ? '✓' : '✕'
+    return <section className="player-primary-moment" aria-labelledby="reveal-title">
+      <p className="player-overline">Verità</p>
+      <h2 id="reveal-title" className="mt-3 text-4xl font-semibold text-primary">Il Bugiardo era {reveal.liar_display_name}</h2>
+      {reveal.reveal_narrative && <p className="mt-6 leading-7 text-text">{reveal.reveal_narrative}</p>}
+      <div className="mt-8 grid gap-5 sm:grid-cols-2">
+        <section aria-labelledby="reveal-who-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Chi</p><h3 id="reveal-who-title" className="mt-2 text-xl font-semibold text-primary">{reveal.liar_display_name}</h3></section>
+        <section aria-labelledby="reveal-what-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Cosa</p><h3 id="reveal-what-title" className="mt-2 text-xl font-semibold text-primary">{reveal.correct_what_label}</h3></section>
+        <section aria-labelledby="reveal-why-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Perché</p><h3 id="reveal-why-title" className="mt-2 text-xl font-semibold text-primary">{reveal.correct_why_label}</h3></section>
+      </div>
+      <section className="mt-8 border-t border-border pt-5" aria-labelledby="reveal-roles-title">
+        <p className="text-sm uppercase tracking-[0.16em] text-muted">I ruoli</p>
+        <h3 id="reveal-roles-title" className="sr-only">I ruoli della partita</h3>
+        <ul className="mt-3 grid gap-2 text-text">
+          <li>Bugiardo: {reveal.liar_display_name}</li>
+          <li>Complice: {reveal.accomplice_display_name}</li>
+          <li>Capro Espiatorio: {reveal.scapegoat_display_name}</li>
+        </ul>
+        {reveal.scapegoat_explanation && <p className="mt-4 leading-7 text-text">{reveal.scapegoat_explanation}</p>}
+      </section>
+      <section className="mt-8 border-t border-border pt-5" aria-labelledby="reveal-theory-title">
+        <p className="text-sm uppercase tracking-[0.16em] text-muted">La tua teoria</p>
+        <h3 id="reveal-theory-title" className="mt-2 text-2xl font-semibold text-primary">{reveal.theory_submitted ? 'Il tuo risultato' : 'Non hai inviato una teoria finale.'}</h3>
+        {reveal.theory_submitted && <div className="mt-4 grid gap-2 text-text">
+          <p>CHI {mark(reveal.theory_who_correct)} · {reveal.theory_who_display_name}</p>
+          <p>COSA {mark(reveal.theory_what_correct)} · {reveal.theory_what_label}</p>
+          <p>PERCHÉ {mark(reveal.theory_why_correct)} · {reveal.theory_why_label}</p>
+          <p className="mt-2 font-semibold text-primary">Hai ricostruito {reveal.theory_dimensions_correct ?? 0} su 3 elementi.</p>
+        </div>}
+      </section>
+    </section>
+  }
+
+  return <section className="player-primary-moment" aria-labelledby="reveal-title">
+    <p className="player-overline">Rivelazione</p>
+    <h2 id="reveal-title" className="mt-3 text-4xl font-semibold text-primary">Il bugiardo era {reveal.liar_display_name}</h2>
+    <div className="mt-8 grid gap-6">
+      <section aria-labelledby="reveal-vote-title" className="border-t border-border pt-5">
+        <p className="text-sm uppercase tracking-[0.16em] text-muted">Il tuo voto</p>
+        <h3 id="reveal-vote-title" className="mt-2 text-2xl font-semibold text-primary">{reveal.vote_target_display_name ?? 'Nessun voto registrato'}</h3>
+        {reveal.vote_is_correct === true && <p className="mt-3 text-success">Hai indovinato.</p>}
+        {reveal.vote_is_correct === false && <p className="mt-3 text-danger">Non era il Bugiardo.</p>}
+      </section>
+      <section aria-labelledby="reveal-truth-title" className="border-t border-border pt-5">
+        <p className="text-sm uppercase tracking-[0.16em] text-muted">La verità</p>
+        <h3 id="reveal-truth-title" className="mt-2 text-2xl font-semibold text-primary">La {reveal.controlled_lie_dimension} reale era {reveal.truthful_value}.</h3>
+      </section>
+      <section aria-labelledby="reveal-lie-title" className="border-t border-border pt-5">
+        <p className="text-sm uppercase tracking-[0.16em] text-muted">La bugia</p>
+        <h3 id="reveal-lie-title" className="mt-2 text-2xl font-semibold text-primary">Durante il gioco è stata trasformata in {reveal.altered_value}.</h3>
+      </section>
+      <div className="grid gap-5 border-t border-border pt-5 sm:grid-cols-2">
+        <section aria-labelledby="reveal-accomplice-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il complice</p><h3 id="reveal-accomplice-title" className="mt-2 text-xl font-semibold text-primary">{reveal.accomplice_display_name}</h3></section>
+        <section aria-labelledby="reveal-scapegoat-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il capro espiatorio</p><h3 id="reveal-scapegoat-title" className="mt-2 text-xl font-semibold text-primary">{reveal.scapegoat_display_name}</h3></section>
+      </div>
+    </div>
+  </section>
+}

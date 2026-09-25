@@ -115,6 +115,7 @@ export type MissionInstance = {
   type: MissionType
   playerId: string
   targetPlayerId?: string
+  targetTableId?: string
   phase: GamePhase
   status: 'PROPOSED' | 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'EXPIRED'
   exposureLevel: MissionExposureLevel

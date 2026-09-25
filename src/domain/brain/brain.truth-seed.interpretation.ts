@@ -2,6 +2,7 @@ import type { TruthAtom, TruthAtomValue, TruthAtomValueType, TruthSeed } from '.
 import { createTruthSeedSafetyAssessment, type TruthSeedSafetyAssessmentInput, type TruthSeedSafetySignals } from './brain.truth-seed.safety'
 
 export type TruthSeedInterpretationStatus = 'INTERPRETATION_PROPOSED' | 'INSUFFICIENT_INFORMATION' | 'UNSAFE_OR_AMBIGUOUS'
+export const TRUTH_SEED_INTERPRETATION_SCHEMA_VERSION = 'truth-seed-interpreter-v1'
 
 export type TruthSeedInterpretationIssue =
   | 'SOURCE_FINGERPRINT_REQUIRED'
@@ -60,6 +61,10 @@ export type TruthSeedInterpretationInput = Readonly<{
 export type TruthSeedInterpretationResult =
   | Readonly<{ valid: true; proposal: TruthSeedInterpretationProposal }>
   | Readonly<{ valid: false; issues: readonly TruthSeedInterpretationIssue[] }>
+
+export type TruthSeedInterpreter = Readonly<{
+  interpret(input: Readonly<{ truthSeed: TruthSeed }>): Promise<TruthSeedInterpretationProposal>
+}>
 
 const statuses: readonly TruthSeedInterpretationStatus[] = ['INTERPRETATION_PROPOSED', 'INSUFFICIENT_INFORMATION', 'UNSAFE_OR_AMBIGUOUS']
 
@@ -139,4 +144,3 @@ export function createTruthSeedInterpretationProposal(input: TruthSeedInterpreta
 export function serializeTruthSeedInterpretationProposal(proposal: TruthSeedInterpretationProposal): TruthSeedInterpretationProposal {
   return immutableProposal({ ...proposal, proposedSafetySignals: proposal.proposedSafetySignals ? { ...proposal.proposedSafetySignals } : null, proposedTruthAtoms: proposal.proposedTruthAtoms.map((atom) => ({ ...atom, provenance: { ...atom.provenance } })), issues: [...proposal.issues] })
 }
-

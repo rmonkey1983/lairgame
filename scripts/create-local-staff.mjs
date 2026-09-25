@@ -34,10 +34,13 @@ async function provisionStaff() {
   }
 
   const apiUrl = runtime.API_URL
+  const dbUrl = runtime.DB_URL
   const secretKey = runtime.SECRET_KEY
   let host
+  let dbHost
   try { host = new URL(apiUrl).hostname } catch { host = '' }
-  if (!secretKey || !apiUrl || !['127.0.0.1', 'localhost'].includes(host)) {
+  try { dbHost = new URL(dbUrl).hostname } catch { dbHost = '' }
+  if (!secretKey || !apiUrl || !dbUrl || !['127.0.0.1', 'localhost'].includes(host) || !['127.0.0.1', 'localhost'].includes(dbHost)) {
     fail('refusing non-local Supabase target')
     return
   }
@@ -64,12 +67,19 @@ async function provisionStaff() {
     }
   }
 
-  const membership = await admin.from('staff_members').upsert({
-    auth_user_id: user.id,
-    display_name: displayName,
-    active: true,
-  }, { onConflict: 'auth_user_id' }).select('id').single()
-  if (membership.error) return fail('cannot ensure local Staff membership')
+  try {
+    const quotedDisplayName = displayName.replaceAll("'", "''")
+    execFileSync('psql', [
+      dbUrl,
+      '-v', 'ON_ERROR_STOP=1',
+      '-c', `insert into public.staff_members (auth_user_id, display_name, active)
+        values ('${user.id}'::uuid, nullif('${quotedDisplayName}', ''), true)
+        on conflict (auth_user_id) do update set display_name = excluded.display_name, active = true;`,
+    ], { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' })
+  } catch (cause) {
+    const detail = cause && typeof cause === 'object' && 'stderr' in cause && typeof cause.stderr === 'string' ? cause.stderr.trim() : ''
+    return fail(`cannot ensure local Staff membership${detail ? `: ${detail}` : ''}`)
+  }
   process.stdout.write(`Local Staff ready: ${email}\n`)
 }
 

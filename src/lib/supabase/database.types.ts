@@ -7,8 +7,208 @@ export type Json =
   | Json[]
 
 export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
+      authoritative_game_packages: {
+        Row: {
+          contract_version: string
+          created_at: string
+          decisive_dimension: string | null
+          evidence_catalog: Json | null
+          evidence_catalog_fingerprint: string | null
+          fragment_graph_ref: string | null
+          game_id: string
+          id: string
+          investigation_pair_ref: string | null
+          mission_blueprint_snapshot: Json | null
+          package_fingerprint: string
+          package_snapshot: Json | null
+          policy_versions: Json
+          release_plan_ref: string | null
+          resilient_evidence_plan_ref: string | null
+          role_assignment_ref: string | null
+          scenario_version_id: string | null
+          selected_candidate_ref: string | null
+          sequence: number
+          source_kind: string
+          source_lineage: Json | null
+          status: string
+          table_distribution_ref: string | null
+        }
+        Insert: {
+          contract_version?: string
+          created_at?: string
+          decisive_dimension?: string | null
+          evidence_catalog?: Json | null
+          evidence_catalog_fingerprint?: string | null
+          fragment_graph_ref?: string | null
+          game_id: string
+          id?: string
+          investigation_pair_ref?: string | null
+          mission_blueprint_snapshot?: Json | null
+          package_fingerprint: string
+          package_snapshot?: Json | null
+          policy_versions: Json
+          release_plan_ref?: string | null
+          resilient_evidence_plan_ref?: string | null
+          role_assignment_ref?: string | null
+          scenario_version_id?: string | null
+          selected_candidate_ref?: string | null
+          sequence: number
+          source_kind?: string
+          source_lineage?: Json | null
+          status?: string
+          table_distribution_ref?: string | null
+        }
+        Update: {
+          contract_version?: string
+          created_at?: string
+          decisive_dimension?: string | null
+          evidence_catalog?: Json | null
+          evidence_catalog_fingerprint?: string | null
+          fragment_graph_ref?: string | null
+          game_id?: string
+          id?: string
+          investigation_pair_ref?: string | null
+          mission_blueprint_snapshot?: Json | null
+          package_fingerprint?: string
+          package_snapshot?: Json | null
+          policy_versions?: Json
+          release_plan_ref?: string | null
+          resilient_evidence_plan_ref?: string | null
+          role_assignment_ref?: string | null
+          scenario_version_id?: string | null
+          selected_candidate_ref?: string | null
+          sequence?: number
+          source_kind?: string
+          source_lineage?: Json | null
+          status?: string
+          table_distribution_ref?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "authoritative_game_packages_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: true
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "authoritative_game_packages_scenario_version_id_fkey"
+            columns: ["scenario_version_id"]
+            isOneToOne: false
+            referencedRelation: "scenario_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bbl_scenario_evidence_release_commands: {
+        Row: {
+          command_id: string
+          created_at: string
+          delivered_count: number
+          game_id: string
+          narrative_phase: string
+        }
+        Insert: {
+          command_id: string
+          created_at?: string
+          delivered_count: number
+          game_id: string
+          narrative_phase: string
+        }
+        Update: {
+          command_id?: string
+          created_at?: string
+          delivered_count?: number
+          game_id?: string
+          narrative_phase?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bbl_scenario_evidence_release_commands_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brain_decision_history: {
+        Row: {
+          created_at: string
+          decision_id: string
+          decision_type: string
+          evidence: Json
+          fingerprint: string
+          phase: string
+          scope: Json
+          sequence: number
+          session_id: string
+          set_fingerprint: string
+          severity: string
+        }
+        Insert: {
+          created_at?: string
+          decision_id: string
+          decision_type: string
+          evidence: Json
+          fingerprint: string
+          phase: string
+          scope: Json
+          sequence: number
+          session_id: string
+          set_fingerprint: string
+          severity: string
+        }
+        Update: {
+          created_at?: string
+          decision_id?: string
+          decision_type?: string
+          evidence?: Json
+          fingerprint?: string
+          phase?: string
+          scope?: Json
+          sequence?: number
+          session_id?: string
+          set_fingerprint?: string
+          severity?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brain_decision_history_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brain_events: {
         Row: {
           actor_player_id: string | null
@@ -67,6 +267,7 @@ export type Database = {
           source_proposal_id: string
           status: string
           target_player_id: string | null
+          target_table_id: string | null
         }
         Insert: {
           acknowledged_at?: string | null
@@ -81,6 +282,7 @@ export type Database = {
           source_proposal_id: string
           status: string
           target_player_id?: string | null
+          target_table_id?: string | null
         }
         Update: {
           acknowledged_at?: string | null
@@ -95,6 +297,7 @@ export type Database = {
           source_proposal_id?: string
           status?: string
           target_player_id?: string | null
+          target_table_id?: string | null
         }
         Relationships: [
           {
@@ -116,6 +319,13 @@ export type Database = {
             columns: ["target_player_id"]
             isOneToOne: false
             referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brain_missions_target_table_id_fkey"
+            columns: ["target_table_id"]
+            isOneToOne: false
+            referencedRelation: "game_tables"
             referencedColumns: ["id"]
           },
         ]
@@ -352,6 +562,230 @@ export type Database = {
         }
         Relationships: []
       }
+      game_evidence_content: {
+        Row: {
+          catalog_fingerprint: string
+          content_fingerprint: string
+          content_version: string
+          contract_version: string
+          created_at: string
+          decisive: boolean | null
+          distribution_eligibility: Json | null
+          evidence_id: string
+          fragment_graph_fingerprint: string
+          game_id: string
+          presentation_version: string | null
+          release_phase: string | null
+          source_fingerprint: string
+          source_kind: string | null
+          source_lineage: Json | null
+          structural_strength: string | null
+          text: string
+        }
+        Insert: {
+          catalog_fingerprint: string
+          content_fingerprint: string
+          content_version: string
+          contract_version?: string
+          created_at?: string
+          decisive?: boolean | null
+          distribution_eligibility?: Json | null
+          evidence_id: string
+          fragment_graph_fingerprint: string
+          game_id: string
+          presentation_version?: string | null
+          release_phase?: string | null
+          source_fingerprint: string
+          source_kind?: string | null
+          source_lineage?: Json | null
+          structural_strength?: string | null
+          text: string
+        }
+        Update: {
+          catalog_fingerprint?: string
+          content_fingerprint?: string
+          content_version?: string
+          contract_version?: string
+          created_at?: string
+          decisive?: boolean | null
+          distribution_eligibility?: Json | null
+          evidence_id?: string
+          fragment_graph_fingerprint?: string
+          game_id?: string
+          presentation_version?: string | null
+          release_phase?: string | null
+          source_fingerprint?: string
+          source_kind?: string | null
+          source_lineage?: Json | null
+          structural_strength?: string | null
+          text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_evidence_content_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      game_final_theories_v2: {
+        Row: {
+          game_id: string
+          revision: number
+          submitted_at: string
+          updated_at: string
+          voter_player_id: string
+          what_choice_id: string
+          who_player_id: string
+          why_choice_id: string
+        }
+        Insert: {
+          game_id: string
+          revision: number
+          submitted_at?: string
+          updated_at?: string
+          voter_player_id: string
+          what_choice_id: string
+          who_player_id: string
+          why_choice_id: string
+        }
+        Update: {
+          game_id?: string
+          revision?: number
+          submitted_at?: string
+          updated_at?: string
+          voter_player_id?: string
+          what_choice_id?: string
+          who_player_id?: string
+          why_choice_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_final_theories_v2_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_final_theories_v2_game_id_voter_player_id_fkey"
+            columns: ["game_id", "voter_player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_final_theories_v2_game_id_who_player_id_fkey"
+            columns: ["game_id", "who_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      game_final_theory_v2_history: {
+        Row: {
+          game_id: string
+          revision: number
+          submitted_at: string
+          voter_player_id: string
+          what_choice_id: string
+          who_player_id: string
+          why_choice_id: string
+        }
+        Insert: {
+          game_id: string
+          revision: number
+          submitted_at?: string
+          voter_player_id: string
+          what_choice_id: string
+          who_player_id: string
+          why_choice_id: string
+        }
+        Update: {
+          game_id?: string
+          revision?: number
+          submitted_at?: string
+          voter_player_id?: string
+          what_choice_id?: string
+          who_player_id?: string
+          why_choice_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_final_theory_v2_history_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_final_theory_v2_history_game_id_voter_player_id_fkey"
+            columns: ["game_id", "voter_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_final_theory_v2_history_game_id_who_player_id_fkey"
+            columns: ["game_id", "who_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      game_final_votes: {
+        Row: {
+          confidence: string | null
+          session_id: string
+          submitted_at: string
+          target_player_id: string
+          updated_at: string
+          voter_player_id: string
+        }
+        Insert: {
+          confidence?: string | null
+          session_id: string
+          submitted_at?: string
+          target_player_id: string
+          updated_at?: string
+          voter_player_id: string
+        }
+        Update: {
+          confidence?: string | null
+          session_id?: string
+          submitted_at?: string
+          target_player_id?: string
+          updated_at?: string
+          voter_player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_final_votes_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_final_votes_session_id_target_player_id_fkey"
+            columns: ["session_id", "target_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_final_votes_session_id_voter_player_id_fkey"
+            columns: ["session_id", "voter_player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
       game_lifecycle_commands: {
         Row: {
           command_id: string
@@ -583,6 +1017,97 @@ export type Database = {
           },
         ]
       }
+      game_scenario_truth: {
+        Row: {
+          controlled_lie_ref: string | null
+          created_at: string
+          decisive_dimension: string | null
+          fragment_graph_ref: string | null
+          game_id: string
+          id: string
+          investigation_pair_ref: string | null
+          liar_player_id: string
+          locked_at: string | null
+          publication_fingerprint: string | null
+          release_plan_ref: string | null
+          resilient_evidence_plan_ref: string | null
+          schema_version: string
+          source_package_fingerprint: string | null
+          source_scenario_version_id: string | null
+          source_type: string
+          status: string
+          table_distribution_ref: string | null
+          truth_fingerprint: string
+          truth_snapshot: Json
+        }
+        Insert: {
+          controlled_lie_ref?: string | null
+          created_at?: string
+          decisive_dimension?: string | null
+          fragment_graph_ref?: string | null
+          game_id: string
+          id?: string
+          investigation_pair_ref?: string | null
+          liar_player_id: string
+          locked_at?: string | null
+          publication_fingerprint?: string | null
+          release_plan_ref?: string | null
+          resilient_evidence_plan_ref?: string | null
+          schema_version: string
+          source_package_fingerprint?: string | null
+          source_scenario_version_id?: string | null
+          source_type: string
+          status?: string
+          table_distribution_ref?: string | null
+          truth_fingerprint: string
+          truth_snapshot: Json
+        }
+        Update: {
+          controlled_lie_ref?: string | null
+          created_at?: string
+          decisive_dimension?: string | null
+          fragment_graph_ref?: string | null
+          game_id?: string
+          id?: string
+          investigation_pair_ref?: string | null
+          liar_player_id?: string
+          locked_at?: string | null
+          publication_fingerprint?: string | null
+          release_plan_ref?: string | null
+          resilient_evidence_plan_ref?: string | null
+          schema_version?: string
+          source_package_fingerprint?: string | null
+          source_scenario_version_id?: string | null
+          source_type?: string
+          status?: string
+          table_distribution_ref?: string | null
+          truth_fingerprint?: string
+          truth_snapshot?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_scenario_truth_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: true
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_scenario_truth_liar_player_id_fkey"
+            columns: ["liar_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_scenario_truth_source_scenario_version_id_fkey"
+            columns: ["source_scenario_version_id"]
+            isOneToOne: false
+            referencedRelation: "scenario_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       game_tables: {
         Row: {
           created_at: string
@@ -620,6 +1145,7 @@ export type Database = {
           code: string
           created_at: string
           event_id: string
+          final_vote_locked_at: string | null
           id: string
           lifecycle: string
           narrative_phase: string
@@ -631,6 +1157,7 @@ export type Database = {
           code: string
           created_at?: string
           event_id: string
+          final_vote_locked_at?: string | null
           id?: string
           lifecycle?: string
           narrative_phase?: string
@@ -642,6 +1169,7 @@ export type Database = {
           code?: string
           created_at?: string
           event_id?: string
+          final_vote_locked_at?: string | null
           id?: string
           lifecycle?: string
           narrative_phase?: string
@@ -662,6 +1190,54 @@ export type Database = {
             columns: ["scenario_version_id"]
             isOneToOne: false
             referencedRelation: "scenario_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      player_evidence_deliveries: {
+        Row: {
+          delivered_at: string
+          delivered_sequence: number
+          evidence_id: string
+          fingerprint: string
+          game_id: string
+          id: string
+          player_id: string
+          projection_fingerprint: string
+        }
+        Insert: {
+          delivered_at?: string
+          delivered_sequence: number
+          evidence_id: string
+          fingerprint: string
+          game_id: string
+          id?: string
+          player_id: string
+          projection_fingerprint: string
+        }
+        Update: {
+          delivered_at?: string
+          delivered_sequence?: number
+          evidence_id?: string
+          fingerprint?: string
+          game_id?: string
+          id?: string
+          player_id?: string
+          projection_fingerprint?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_evidence_deliveries_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_evidence_deliveries_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
             referencedColumns: ["id"]
           },
         ]
@@ -948,6 +1524,27 @@ export type Database = {
           game_id: string
         }[]
       }
+      append_brain_decision_set: {
+        Args: {
+          decisions: Json
+          phase: string
+          session_id: string
+          set_fingerprint: string
+        }
+        Returns: {
+          created_at: string
+          decision_id: string
+          decision_type: string
+          evidence: Json
+          fingerprint: string
+          phase: string
+          scope: Json
+          sequence: number
+          session_id: string
+          set_fingerprint: string
+          severity: string
+        }[]
+      }
       append_brain_event: {
         Args: {
           actor_player_id: string
@@ -1022,6 +1619,14 @@ export type Database = {
           ok: boolean
           proposal_id: string
           reason: string
+        }[]
+      }
+      get_game_authority_status: {
+        Args: { p_game_code: string }
+        Returns: {
+          game_code: string
+          game_id: string
+          ready: boolean
         }[]
       }
       get_my_join_state: {
@@ -1176,6 +1781,44 @@ export type Database = {
           venue_name: string
         }[]
       }
+      load_authoritative_game_package: {
+        Args: { game_id: string }
+        Returns: {
+          created_at: string
+          decisive_dimension: string
+          evidence_catalog: Json
+          evidence_catalog_fingerprint: string
+          fragment_graph_ref: string
+          game_id: string
+          id: string
+          investigation_pair_ref: string
+          package_fingerprint: string
+          policy_versions: Json
+          release_plan_ref: string
+          resilient_evidence_plan_ref: string
+          role_assignment_ref: string
+          selected_candidate_ref: string
+          sequence: number
+          status: string
+          table_distribution_ref: string
+        }[]
+      }
+      load_brain_decision_history: {
+        Args: { session_id: string }
+        Returns: {
+          created_at: string
+          decision_id: string
+          decision_type: string
+          evidence: Json
+          fingerprint: string
+          phase: string
+          scope: Json
+          sequence: number
+          session_id: string
+          set_fingerprint: string
+          severity: string
+        }[]
+      }
       load_brain_events: {
         Args: { session_id: string }
         Returns: {
@@ -1289,6 +1932,71 @@ export type Database = {
           target_player_id: string
         }[]
       }
+      load_my_final_reveal: {
+        Args: { game_code: string }
+        Returns: {
+          accomplice_display_name: string
+          accomplice_player_id: string
+          altered_value: string
+          controlled_lie_dimension: string
+          liar_display_name: string
+          liar_player_id: string
+          scapegoat_display_name: string
+          scapegoat_player_id: string
+          status: string
+          truthful_value: string
+          vote_is_correct: boolean
+          vote_target_display_name: string
+          vote_target_player_id: string
+        }[]
+      }
+      load_my_final_theory_v2: {
+        Args: { game_code: string }
+        Returns: {
+          game_id: string
+          locked: boolean
+          revision: number
+          submitted_at: string
+          updated_at: string
+          voter_player_id: string
+          what_choice_id: string
+          what_choices: Json
+          who_choices: Json
+          who_player_id: string
+          why_choice_id: string
+          why_choices: Json
+        }[]
+      }
+      load_my_final_vote: {
+        Args: { game_code: string }
+        Returns: {
+          confidence: string
+          session_id: string
+          submitted_at: string
+          target_player_id: string
+          updated_at: string
+        }[]
+      }
+      load_my_final_vote_candidates: {
+        Args: { game_code: string }
+        Returns: {
+          display_name: string
+          player_id: string
+        }[]
+      }
+      load_my_player_evidence_deliveries: {
+        Args: { game_id: string }
+        Returns: {
+          delivered_at: string
+          delivered_sequence: number
+          evidence_id: string
+          fingerprint: string
+          game_id: string
+          id: string
+          player_id: string
+          projection_fingerprint: string
+        }[]
+      }
       load_my_player_missions: {
         Args: { game_code: string }
         Returns: {
@@ -1297,7 +2005,43 @@ export type Database = {
           mission_type: string
           phase: string
           status: string
+          target_display_name: string
+          target_type: string
+        }[]
+      }
+      load_staff_final_theory_v2_results: {
+        Args: { game_code: string }
+        Returns: {
+          dimensions_correct: number
+          locked: boolean
+          revision: number
+          voter_player_id: string
+          what_choice_id: string
+          what_correct: boolean
+          who_correct: boolean
+          who_player_id: string
+          why_choice_id: string
+          why_correct: boolean
+        }[]
+      }
+      load_staff_final_vote_progress: {
+        Args: { game_code: string }
+        Returns: {
+          eligible: number
+          locked: boolean
+          submitted: number
+        }[]
+      }
+      load_staff_final_voting: {
+        Args: { session_id: string }
+        Returns: {
+          confidence: string
+          eligible_voter_id: string
+          locked: boolean
+          session_id: string
+          submitted_at: string
           target_player_id: string
+          voter_player_id: string
         }[]
       }
       load_staff_mission_outcomes: {
@@ -1311,7 +2055,62 @@ export type Database = {
           phase: string
           player_id: string
           status: string
+          target_display_name: string
           target_player_id: string
+          target_table_id: string
+          target_type: string
+        }[]
+      }
+      lock_game_scenario_truth: {
+        Args: { game_id: string; truth_fingerprint: string }
+        Returns: {
+          game_id: string
+          id: string
+          locked_at: string
+          status: string
+          truth_fingerprint: string
+        }[]
+      }
+      publish_game_scenario_truth_v2: {
+        Args: {
+          game_id: string
+          package_fingerprint: string
+          scenario_version_id: string
+          truth_fingerprint: string
+          truth_snapshot: Json
+        }
+        Returns: {
+          created_at: string
+          game_id: string
+          id: string
+          liar_player_id: string
+          locked_at: string
+          schema_version: string
+          source_package_fingerprint: string
+          source_scenario_version_id: string
+          source_type: string
+          status: string
+          truth_fingerprint: string
+          truth_snapshot: Json
+        }[]
+      }
+      publish_personalized_game_truth: {
+        Args: {
+          decisive_dimension: string
+          game_id: string
+          liar_player_id: string
+          package_fingerprint: string
+          publication_fingerprint: string
+          source_scenario_version_id: string
+          truth_fingerprint: string
+          truth_snapshot: Json
+        }
+        Returns: {
+          game_id: string
+          package_fingerprint: string
+          publication_fingerprint: string
+          status: string
+          truth_fingerprint: string
         }[]
       }
       reject_brain_regia_proposal: {
@@ -1328,6 +2127,16 @@ export type Database = {
           updated_at: string
         }[]
       }
+      release_bbl_scenario_evidence: {
+        Args: { command_id: string; game_code: string }
+        Returns: {
+          command_id: string
+          delivered_count: number
+          game_code: string
+          game_id: string
+          narrative_phase: string
+        }[]
+      }
       reset_game_for_testing: {
         Args: { command_id: string; game_code: string }
         Returns: {
@@ -1337,6 +2146,93 @@ export type Database = {
           lifecycle: string
           narrative_phase: string
           reset_at: string
+        }[]
+      }
+      resolve_my_player_safe_evidence_content: {
+        Args: { evidence_id: string; game_id: string }
+        Returns: {
+          content_version: string
+          evidence_id: string
+          fingerprint: string
+          game_id: string
+          player_id: string
+          text: string
+        }[]
+      }
+      save_authoritative_game_package:
+        | {
+            Args: {
+              decisive_dimension: string
+              fragment_graph_ref: string
+              game_id: string
+              investigation_pair_ref: string
+              package_fingerprint: string
+              policy_versions: Json
+              release_plan_ref: string
+              resilient_evidence_plan_ref: string
+              role_assignment_ref: string
+              selected_candidate_ref: string
+              table_distribution_ref: string
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              decisive_dimension: string
+              evidence_catalog: Json
+              fragment_graph_ref: string
+              game_id: string
+              investigation_pair_ref: string
+              package_fingerprint: string
+              policy_versions: Json
+              release_plan_ref: string
+              resilient_evidence_plan_ref: string
+              role_assignment_ref: string
+              selected_candidate_ref: string
+              table_distribution_ref: string
+            }
+            Returns: {
+              created_at: string
+              decisive_dimension: string
+              evidence_catalog: Json
+              evidence_catalog_fingerprint: string
+              fragment_graph_ref: string
+              game_id: string
+              id: string
+              investigation_pair_ref: string
+              package_fingerprint: string
+              policy_versions: Json
+              release_plan_ref: string
+              resilient_evidence_plan_ref: string
+              role_assignment_ref: string
+              selected_candidate_ref: string
+              sequence: number
+              status: string
+              table_distribution_ref: string
+            }[]
+          }
+      save_authoritative_game_package_v2: {
+        Args: {
+          catalog_snapshot: Json
+          game_id: string
+          mission_blueprint_snapshot: Json
+          package_fingerprint: string
+          package_snapshot: Json
+          scenario_version_id: string
+        }
+        Returns: {
+          contract_version: string
+          created_at: string
+          evidence_catalog: Json
+          game_id: string
+          id: string
+          mission_blueprint_snapshot: Json
+          package_fingerprint: string
+          package_snapshot: Json
+          scenario_version_id: string
+          sequence: number
+          source_kind: string
+          status: string
         }[]
       }
       save_brain_regia_proposal: {
@@ -1359,6 +2255,52 @@ export type Database = {
           source_proposal_id: string
           status: string
           updated_at: string
+        }[]
+      }
+      save_game_scenario_truth: {
+        Args: {
+          decisive_dimension: string
+          game_id: string
+          liar_player_id: string
+          schema_version: string
+          source_package_fingerprint: string
+          source_scenario_version_id: string
+          source_type: string
+          truth_fingerprint: string
+          truth_snapshot: Json
+        }
+        Returns: {
+          created_at: string
+          decisive_dimension: string
+          game_id: string
+          id: string
+          liar_player_id: string
+          locked_at: string
+          schema_version: string
+          source_package_fingerprint: string
+          source_scenario_version_id: string
+          source_type: string
+          status: string
+          truth_fingerprint: string
+          truth_snapshot: Json
+        }[]
+      }
+      save_player_evidence_delivery: {
+        Args: {
+          evidence_id: string
+          game_id: string
+          player_id: string
+          projection_fingerprint: string
+        }
+        Returns: {
+          delivered_at: string
+          delivered_sequence: number
+          evidence_id: string
+          fingerprint: string
+          game_id: string
+          id: string
+          player_id: string
+          projection_fingerprint: string
         }[]
       }
       set_brain_mission_outcome: {
@@ -1412,6 +2354,40 @@ export type Database = {
           session_id: string
           source_player_id: string
           target_player_id: string
+        }[]
+      }
+      submit_final_theory_v2: {
+        Args: {
+          game_code: string
+          what_choice_id: string
+          who_player_id: string
+          why_choice_id: string
+        }
+        Returns: {
+          game_id: string
+          locked: boolean
+          revision: number
+          submitted_at: string
+          updated_at: string
+          voter_player_id: string
+          what_choice_id: string
+          who_player_id: string
+          why_choice_id: string
+        }[]
+      }
+      submit_final_vote: {
+        Args: {
+          confidence?: string
+          game_code: string
+          target_player_id: string
+        }
+        Returns: {
+          confidence: string
+          session_id: string
+          submitted_at: string
+          target_player_id: string
+          updated_at: string
+          voter_player_id: string
         }[]
       }
       transition_game_lifecycle: {
@@ -1574,6 +2550,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {},
   },

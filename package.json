@@ -10,6 +10,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "dev:create-staff": "node scripts/create-local-staff.mjs",
+    "qa:v073b": "node scripts/run-v073b-local-proof.mjs",
+    "qa:v074a": "node scripts/run-v073b-local-proof.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

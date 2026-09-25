@@ -1,0 +1,14 @@
+import { describe, expect, it } from 'vitest'
+import { createGameScenarioTruth, gameScenarioTruthFingerprint } from './brain.game-scenario-truth'
+
+const base = { gameId: 'g1', sourceType: 'BASE_SCENARIO' as const, sourceScenarioVersionId: 'sv1', liarPlayerId: 'p1', facts: [{ id: 'f1', statement: 'fact' }], lies: [{ id: 'l1', statement: 'lie' }] }
+const personalized = { ...base, sourceType: 'PERSONALIZED_PACKAGE' as const, packageFingerprint: 'pkg:1', controlledLieRef: 'cl:1', decisiveDimension: 'location', investigationPairRef: 'pair:1', fragmentGraphRef: 'graph:1', resilientEvidencePlanRef: 'plan:1', tableDistributionRef: 'dist:1', releasePlanRef: 'release:1', controlledLie: { id: 'cl:1', truthAtom: { atomId: 'a', key: 'location', value: 'Rome', valueType: 'STRING' as const, transformable: true }, falseAtom: { atomId: 'a', key: 'location', value: 'Milan', valueType: 'STRING' as const, transformable: true } } }
+
+describe('GameScenarioTruth authority foundation', () => {
+  it('creates explicitly Game-scoped base authority and preserves semantics', () => { const result = createGameScenarioTruth(base); expect(result.valid).toBe(true); if (result.valid) { expect(result.truth.gameId).toBe('g1'); expect(result.truth.schemaVersion).toBe('game-scenario-truth-v1'); expect(result.truth.facts).toEqual(base.facts); expect(result.truth.lies).toEqual(base.lies); expect(result.truth.status).toBe('DRAFT'); expect(Object.isFrozen(result.truth)).toBe(true) } })
+  it('supports personalized integrity fields in the same shape', () => { const result = createGameScenarioTruth(personalized); expect(result.valid).toBe(true); if (result.valid) expect(result.truth.controlledLie?.falseAtom.value).toBe('Milan') })
+  it('requires lineage for base and integrity for personalized sources', () => { expect(createGameScenarioTruth({ ...base, sourceScenarioVersionId: undefined }).valid).toBe(false); expect(createGameScenarioTruth({ ...personalized, packageFingerprint: undefined }).valid).toBe(false) })
+  it('fingerprint is deterministic and excludes lifecycle status', () => { const a = createGameScenarioTruth(base); const b = createGameScenarioTruth({ ...base, status: 'LOCKED' }); expect(a.valid && b.valid && a.truth.truthFingerprint === b.truth.truthFingerprint).toBe(true); expect(gameScenarioTruthFingerprint(base)).toBe(gameScenarioTruthFingerprint({ ...base })) })
+  it('rejects malformed truth and invalid controlled lie', () => { expect(createGameScenarioTruth({ ...base, facts: undefined as never }).valid).toBe(false); expect(createGameScenarioTruth({ ...personalized, controlledLie: { ...personalized.controlledLie, falseAtom: { ...personalized.controlledLie.falseAtom, value: 'Rome' } } }).valid).toBe(false) })
+  it('does not retain story/provider fields', () => { const result = createGameScenarioTruth({ ...base, storyText: 'raw story' } as never); expect(result.valid && 'storyText' in result.truth).toBe(false) })
+})

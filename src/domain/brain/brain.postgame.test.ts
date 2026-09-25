@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decision } from './brain.decisions'
 import { createBrainEventStore } from './brain.events'
-import { analyzeDataQuality, analyzeFinalOutcome, analyzeInterventions, analyzeParticipation, analyzePostGame, analyzeTables, analyzeTheoryDynamics, analyzeTrustDynamics, getSnapshotAfter, getSnapshotBefore, getSnapshotsForSession, type PostGameAnalysisInput, type PersistedBrainSnapshot } from './brain.postgame'
+import { analyzeDataQuality, analyzeFinalOutcome, analyzeInterventions, analyzeParticipation, analyzePostGame, analyzeTables, analyzeTheoryDynamics, analyzeTrustDynamics, getSnapshotAfter, getSnapshotBefore, getSnapshotsForSession, type PostGameAnalysisInput, type PersistedBrainDecision, type PersistedBrainSnapshot } from './brain.postgame'
 import { derivePlayerGameProfile } from './brain.profile'
 import { createSuspicionGraph, setSuspicion } from './brain.suspicion'
 import { createTrustGraph, setTrust } from './brain.trust'
@@ -50,7 +50,7 @@ describe('Post-Game Analysis Engine v0.23', () => {
 
   it('returns final outcome only when voting data exists', () => {
     expect(analyzeFinalOutcome()).toBeNull()
-    expect(analyzeFinalOutcome({ liarPlayerId: 'p2', votes: [{ voterPlayerId: 'p1', targetPlayerId: 'p2' }, { voterPlayerId: 'p3', targetPlayerId: 'p1' }] })).toEqual({ trueLiarPlayerId: 'p2', finalVotes: 1, identifiedByPlayers: 1, totalVotes: 2 })
+    expect(analyzeFinalOutcome({ eligibleVoters: ['p1', 'p2', 'p3'], liarPlayerId: 'p2', accomplicePlayerId: 'p3', scapegoatPlayerId: 'p1', votes: [{ voterPlayerId: 'p1', targetPlayerId: 'p2', confidence: 'HIGH' }, { voterPlayerId: 'p3', targetPlayerId: 'p1', confidence: 'LOW' }] })).toMatchObject({ trueLiarPlayerId: 'p2', finalVotes: 1, identifiedByPlayers: 1, totalVotes: 2, votesCast: 2, turnout: 0.666667, votesForAccomplice: 0, votesForScapegoat: 1, otherVotes: 0, correctIdentificationRate: 0.333333, confidenceDistribution: { HIGH: 1, LOW: 1 } })
   })
 
   it('analyzes trust coverage, concentration, mutual trust and changes', () => {
@@ -124,5 +124,13 @@ describe('Post-Game Analysis Engine v0.23', () => {
     expect(getSnapshotBefore(snapshots, 2)?.sequence).toBe(1)
     expect(getSnapshotAfter(snapshots, 1)?.sequence).toBe(2)
     expect(analyzeTheoryDynamics({ ...base(), theoryHistory: [], brainSnapshots: snapshots }).beforeAfterLiarExposure).toEqual({ before: 0.1, after: 0.2, delta: 0.1, attribution: 'OBSERVED_ONLY' })
+  })
+
+  it('keeps decision history ordered and reports missing history separately', () => {
+    const decisionHistory: PersistedBrainDecision[] = [{ sessionId: 's1', decisionId: 'd2', sequence: 2, phase: 'VOTING', type: 'THEORY_COLLAPSE', severity: 'HIGH', scope: { type: 'SESSION' }, evidence: { phase: 'VOTING', metrics: {} }, setFingerprint: 'set-2', fingerprint: 'set-2:d2', createdAt: '2026-01-01T00:02:00Z' }, { sessionId: 's1', decisionId: 'd1', sequence: 1, phase: 'DOUBT', type: 'LOW_ENGAGEMENT', severity: 'LOW', scope: { type: 'SESSION' }, evidence: { phase: 'DOUBT', metrics: {} }, setFingerprint: 'set-1', fingerprint: 'set-1:d1', createdAt: '2026-01-01T00:01:00Z' }]
+    const report = analyzePostGame({ ...base(), decisionHistory })
+    expect(report.decisionHistory.map((item) => item.sequence)).toEqual([1, 2])
+    expect(report.brainPerformance.decisionsGenerated).toBe(2)
+    expect(analyzeDataQuality(base()).missingSignals).toContain('MISSING_DECISION_HISTORY')
   })
 })

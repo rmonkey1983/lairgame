@@ -1,0 +1,12 @@
+begin;
+select plan(9);
+select has_table('public','game_scenario_truth','canonical truth table exists');
+select has_column('public','game_scenario_truth','source_package_fingerprint','package linkage exists');
+select has_column('public','game_scenario_truth','publication_fingerprint','publication linkage exists');
+select has_function('public','publish_personalized_game_truth',ARRAY['uuid','text','uuid','uuid','text','text','text','jsonb'],'publication RPC exists');
+select is(false,has_table_privilege('anon','public.game_scenario_truth','INSERT'),'anon direct write denied');
+select is(false,has_table_privilege('authenticated','public.game_scenario_truth','INSERT'),'authenticated direct write denied');
+select is(true,(select relrowsecurity from pg_class where oid='public.game_scenario_truth'::regclass),'RLS enabled');
+select has_index('public','game_scenario_truth','game_scenario_truth_game_id_key','one authority per game');
+select has_function('public','save_authoritative_game_package',ARRAY['uuid','text','text','text','text','text','text','text','text','text','jsonb'],'v0.51 package RPC remains');
+select * from finish(); rollback;

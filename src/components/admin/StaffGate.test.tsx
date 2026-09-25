@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StaffGate } from './StaffGate'
@@ -6,17 +6,21 @@ import { StaffGate } from './StaffGate'
 const getAccess = vi.hoisted(() => vi.fn())
 vi.mock('../../domain/session/staff.auth', () => ({ getCurrentStaffAccess: getAccess, signOutStaff: vi.fn().mockResolvedValue({ ok: true, value: undefined }) }))
 
-function renderGate() {
-  return render(<MemoryRouter initialEntries={['/admin/games']}><Routes><Route element={<StaffGate />}><Route path="/admin/games" element={<p>authorized content</p>} /></Route><Route path="/admin/login" element={<p>login content</p>} /></Routes></MemoryRouter>)
+function renderGate(path = '/admin/games') {
+  return render(<MemoryRouter initialEntries={[path]}><Routes><Route element={<StaffGate />}><Route path="/admin/games" element={<p>authorized content</p>} /><Route path="/admin/games/:gameCode/liar-brain" element={<p>brain authorized content</p>} /></Route><Route path="/admin/login" element={<p>login content</p>} /></Routes></MemoryRouter>)
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('StaffGate', () => {
-  it('shows checking state before access resolves', () => {
+  it('fails closed when hydration never resolves', async () => {
+    vi.useFakeTimers()
     getAccess.mockReturnValue(new Promise(() => undefined))
     renderGate()
     expect(screen.getByText('Verifica accesso…')).toBeInTheDocument()
+    await act(async () => { vi.advanceTimersByTime(10000) })
+    expect(screen.getByText('login content')).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('renders authorized route after active membership check', async () => {
@@ -30,4 +34,18 @@ describe('StaffGate', () => {
     renderGate()
     expect(await screen.findByText('login content')).toBeInTheDocument()
   })
+
+  it('hydrates a nested Regia route from the canonical Staff hydration path', async () => {
+    getAccess.mockResolvedValue({ ok: true, value: { staff_member_id: 'staff-1', display_name: 'Staff', active: true } })
+    renderGate('/admin/games/TEST01/liar-brain')
+    expect(await screen.findByText('brain authorized content')).toBeInTheDocument()
+    expect(getAccess).toHaveBeenCalledWith()
+  })
+
+  it('redirects when membership hydration rejects instead of hanging', async () => {
+    getAccess.mockRejectedValue(new Error('membership unavailable'))
+    renderGate()
+    expect(await screen.findByText('login content')).toBeInTheDocument()
+  })
+
 })

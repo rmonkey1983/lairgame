@@ -1,6 +1,6 @@
 begin;
 
-select plan(13);
+select plan(14);
 
 select has_function('public', 'load_my_player_missions', array['text'], 'Player mission RPC exists');
 select ok(not (select prosecdef from pg_proc where oid = 'public.load_my_player_missions(text)'::regprocedure), 'Player wrapper is invoker');
@@ -30,7 +30,8 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000982'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000982","role":"authenticated","is_anonymous":true}',true);
 select is((select count(*) from public.load_my_player_missions('TEST01')),1::bigint,'Player loads own active mission');
 select is((select mission_type from public.load_my_player_missions('TEST01')),'QUESTION_PLAYER','Mission type is delivered');
-select is((select target_player_id from public.load_my_player_missions('TEST01')),'20000000-0000-0000-0000-000000000982'::uuid,'Only safe gameplay target is delivered');
+select is((select target_display_name from public.load_my_player_missions('TEST01')),'Other Player','Player receives a readable target name');
+select ok(pg_get_function_result('public.load_my_player_missions(text)'::regprocedure) !~* 'target_player_id','Player projection does not expose raw target IDs');
 select is((select count(*) from public.load_my_player_missions('TEST01') where mission_id = 'mission-delivery-1'),1::bigint,'Player cannot obtain another player mission');
 select ok(pg_get_function_result('public.load_my_player_missions(text)'::regprocedure) !~* 'source_proposal|brain|ai|evidence|scenario_truth','Player projection omits internal metadata');
 

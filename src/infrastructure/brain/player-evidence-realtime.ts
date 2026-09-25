@@ -1,0 +1,7 @@
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '../../lib/supabase/database.types'
+import { createPlayerEvidenceDeliveryEvent, type PlayerEvidenceDeliveryEvent } from '../../domain/brain/brain.player-evidence-realtime'
+import type { PlayerEvidenceDelivery } from '../../domain/brain/brain.player-evidence-delivery'
+type Client = SupabaseClient<Database>
+export function playerEvidenceTopic(playerId: string): string { return `player:${playerId}` }
+export function createPlayerEvidenceRealtime(client: Client, playerId: string, onEvent: (event: PlayerEvidenceDeliveryEvent) => void, channelFactory?: (topic: string) => RealtimeChannel) { let channel: RealtimeChannel | undefined; const make = channelFactory ?? ((topic: string) => client.channel(topic, { config: { private: true } })); return { subscribe() { channel = make(playerEvidenceTopic(playerId)).on('broadcast', { event: 'player_evidence_delivery' }, payload => { const value = payload.payload as Partial<PlayerEvidenceDeliveryEvent>; if (value.playerId !== playerId || typeof value.deliveryId !== 'string' || typeof value.evidenceId !== 'string') return; onEvent(Object.freeze({ ...value, immutable: true }) as PlayerEvidenceDeliveryEvent) }).subscribe(); return channel }, stop() { if (channel) void channel.unsubscribe(); channel = undefined }, eventFromDelivery(delivery: PlayerEvidenceDelivery) { if (delivery.playerId !== playerId) throw new Error('PLAYER_MISMATCH'); return createPlayerEvidenceDeliveryEvent(delivery) } } }

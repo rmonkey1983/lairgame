@@ -74,6 +74,12 @@ export type StaffGamePressureRoute = {
   instruction: string
 }
 
+export type StaffFinalVoteProgress = Readonly<{
+  submitted: number
+  eligible: number
+  locked: boolean
+}>
+
 
 function unavailable<T>(): Result<T> {
   return fail(appError('TEMPORARY_UNAVAILABLE', 'Dati Regia non disponibili.', { retryable: false }))
@@ -140,4 +146,12 @@ export async function getStaffGamePressureRoutes(gameCode: string): Promise<Resu
   const { data, error } = await staffSupabaseClient.rpc('get_staff_game_pressure_routes', { game_code: gameCode })
   if (error) { logger.warn('Staff game pressure routes failed', { cause: error }); return mapReadError(error) }
   return ok(data ?? [])
+}
+
+export async function getStaffFinalVoteProgress(gameCode: string): Promise<Result<StaffFinalVoteProgress>> {
+  if (!staffSupabaseClient) return unavailable<StaffFinalVoteProgress>()
+  const { data, error } = await staffSupabaseClient.rpc('load_staff_final_vote_progress', { game_code: gameCode })
+  if (error) { logger.warn('Staff final vote progress failed', { cause: error }); return mapReadError(error) }
+  if (!data?.[0]) return fail(appError('UNKNOWN', 'Impossibile caricare il progresso del voto.', { retryable: true }))
+  return ok(data[0])
 }

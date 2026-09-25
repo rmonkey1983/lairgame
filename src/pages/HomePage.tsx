@@ -10,7 +10,7 @@ export default function HomePage() {
       </div>
       <nav aria-label="Superfici foundation" className="mt-10 flex flex-wrap gap-3">
         <Link className="action" to="/admin/games">Control Room</Link>
-        <Link className="action action-secondary" to="/play/demo">Player entry</Link>
+        <Link className="action action-secondary" to="/play/TEST01">Player entry</Link>
       </nav>
     </div>
   </PageShell>

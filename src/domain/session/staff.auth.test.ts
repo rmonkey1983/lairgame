@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCurrentStaffAccess, signInStaff, signOutStaff } from './staff.auth'
 
 const mocks = vi.hoisted(() => ({
-  auth: { signInWithPassword: vi.fn(), getSession: vi.fn(), signOut: vi.fn() },
+  auth: { signInWithPassword: vi.fn(), getSession: vi.fn(), signOut: vi.fn(), onAuthStateChange: vi.fn((callback: (event: string, session: null) => void) => { callback('INITIAL_SESSION', null); return { data: { subscription: { unsubscribe: vi.fn() } } } }) },
   rpc: vi.fn(),
 }))
 vi.mock('../../lib/supabase/staff-client', () => ({ staffSupabaseClient: { auth: mocks.auth, rpc: mocks.rpc } }))
@@ -23,12 +23,13 @@ describe('staff auth service', () => {
   })
 
   it('requires active staff access after password login', async () => {
-    mocks.auth.signInWithPassword.mockResolvedValue({ data: { user: { is_anonymous: false } }, error: null })
+    mocks.auth.signInWithPassword.mockResolvedValue({ data: { user: { is_anonymous: false }, session: { access_token: 'staff-token', user: { is_anonymous: false } } }, error: null })
     mocks.auth.getSession.mockResolvedValue({ data: { session: { user: { is_anonymous: false } } }, error: null })
     mocks.rpc.mockResolvedValue({ data: [{ staff_member_id: 'staff-1', display_name: 'Staff', active: true }], error: null })
     const result = await signInStaff(' staff@example.test ', 'secret')
     expect(result.ok).toBe(true)
     expect(mocks.auth.signInWithPassword).toHaveBeenCalledWith({ email: 'staff@example.test', password: 'secret' })
+    expect(mocks.auth.getSession).not.toHaveBeenCalled()
   })
 
   it('logs out local scope when membership is denied', async () => {

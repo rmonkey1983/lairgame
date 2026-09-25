@@ -1,0 +1,12 @@
+begin;
+select plan(8);
+select has_table('public', 'authoritative_game_packages', 'package table exists');
+select has_column('public', 'authoritative_game_packages', 'package_fingerprint', 'fingerprint persisted');
+select col_not_null('public', 'authoritative_game_packages', 'game_id', 'game ownership required');
+select col_not_null('public', 'authoritative_game_packages', 'policy_versions', 'policy versions required');
+select has_index('public', 'authoritative_game_packages', 'authoritative_game_packages_game_sequence_idx', 'sequence index exists');
+select is(true, (select relrowsecurity from pg_class where oid = 'public.authoritative_game_packages'::regclass), 'placeholder');
+select has_function('public', 'save_authoritative_game_package', ARRAY['uuid','text','text','text','text','text','text','text','text','text','jsonb'], 'save RPC exists');
+select has_function('public', 'load_authoritative_game_package', ARRAY['uuid'], 'load RPC exists');
+select * from finish();
+rollback;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { PageShell } from "../../components/common/PageShell";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { RegiaShell } from "../../components/common/ExperienceShell";
 import {
   getAllowedLifecycleTransitions,
   getAllowedNarrativePhaseTransitions,
@@ -19,12 +19,14 @@ import {
 } from "../../domain/session/staff.game.phase.command";
 import { assignGameRoles } from "../../domain/session/staff.game.roles.command";
 import { resetGameForTesting } from "../../domain/session/staff.game.reset.command";
+import { getStaffGameAuthorityStatus } from "../../domain/session/staff.game.authority";
 import {
   getStaffGameOverview,
   getStaffGameRoster,
   getStaffGameClues,
   getStaffGameComparisons,
   getStaffGamePressureRoutes,
+  getStaffFinalVoteProgress,
   getStaffGameRoles,
   type StaffGameOverview,
   type StaffGameRosterPlayer,
@@ -32,6 +34,7 @@ import {
   type StaffGameClue,
   type StaffGameComparison,
   type StaffGamePressureRoute,
+  type StaffFinalVoteProgress,
 } from "../../domain/session/staff.game.read";
 import { subscribeToStaffGameState } from "../../domain/session/staff.game.realtime";
 import { BrainRegiaPanel } from "../../components/admin/BrainRegiaPanel";
@@ -41,6 +44,8 @@ import { useLiveBrain } from "../../infrastructure/brain/useLiveBrain";
 import { createConfiguredProductionBrainAIProvider } from "../../infrastructure/brain/brain.ai.provider";
 import { staffSupabaseClient } from "../../lib/supabase/staff-client";
 import { getStaffMissionOutcomes, setStaffMissionOutcome, type MissionOutcome, type StaffGameMission } from "../../domain/session/staff.game.missions";
+import { releaseBblScenarioEvidence } from "../../infrastructure/brain/bbl-scenario-runtime.persistence";
+import { RegiaDashboardGrid } from "../../components/admin/RegiaDashboardGrid";
 
 const lifecycleLabels: Record<GameLifecycle, string> = {
   draft: "Bozza",
@@ -88,12 +93,27 @@ function lifecycleActionLabel(from: GameLifecycle, target: GameLifecycle) {
 
 export default function AdminGamePage() {
   const { gameCode } = useParams();
+  const { pathname } = useLocation();
+  const routePage = pathname.split('/').filter(Boolean).at(-1) === gameCode ? 'dashboard' : (pathname.split('/').filter(Boolean).at(-1) ?? 'dashboard');
+  const page = routePage === 'liar-brain' ? 'brain' : routePage;
+  const pageMeta: Record<string, { title: string; subtitle: string }> = {
+    dashboard: { title: 'Dashboard', subtitle: 'Quadro generale della serata' },
+    experience: { title: 'Esperienza', subtitle: 'Controllo del ritmo e della fase narrativa' },
+    tables: { title: 'Tavoli', subtitle: 'Presenza e distribuzione dei giocatori' },
+    players: { title: 'Giocatori', subtitle: 'Roster operativo e stato delle conferme' },
+    brain: { title: 'Liar Brain', subtitle: 'Lettura operativa e segnali di gioco' },
+    events: { title: 'Eventi', subtitle: 'Alert e cambiamenti di stato significativi' },
+    roles: { title: 'Ruoli', subtitle: 'Assegnazioni e conferme dei Player' },
+    advanced: { title: 'Avanzate', subtitle: 'Strumenti secondari della Regia' },
+    danger: { title: 'Danger Zone', subtitle: 'Azioni distruttive e test' },
+  };
   const [overview, setOverview] = useState<StaffGameOverview | null>(null);
   const [roster, setRoster] = useState<StaffGameRosterPlayer[] | null>(null);
   const [roles, setRoles] = useState<StaffGameRole[] | null>(null);
   const [clues, setClues] = useState<StaffGameClue[] | null>(null);
   const [comparisons, setComparisons] = useState<StaffGameComparison[] | null>(null);
   const [pressureRoutes, setPressureRoutes] = useState<StaffGamePressureRoute[] | null>(null);
+  const [finalVoteProgress, setFinalVoteProgress] = useState<StaffFinalVoteProgress | null>(null);
   const [missions, setMissions] = useState<StaffGameMission[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -101,6 +121,8 @@ export default function AdminGamePage() {
   const [phaseCommandPending, setPhaseCommandPending] = useState(false);
   const [roleCommandPending, setRoleCommandPending] = useState(false);
   const [resetPending, setResetPending] = useState(false);
+  const [evidenceReleasePending, setEvidenceReleasePending] = useState(false);
+  const [authorityReady, setAuthorityReady] = useState<boolean | null>(null);
   const loadOverview = useCallback(async () => {
     if (!gameCode) return null;
     const r = await getStaffGameOverview(gameCode);
@@ -108,6 +130,13 @@ export default function AdminGamePage() {
       setOverview(r.value);
       setError(null);
     } else setError(r.error.userMessage);
+    return r;
+  }, [gameCode]);
+  const loadAuthorityStatus = useCallback(async () => {
+    if (!gameCode) return null;
+    const r = await getStaffGameAuthorityStatus(gameCode);
+    if (r.ok) setAuthorityReady(r.value.ready);
+    else setAuthorityReady(null);
     return r;
   }, [gameCode]);
   const loadRoster = useCallback(async () => {
@@ -145,6 +174,13 @@ export default function AdminGamePage() {
     else setError(r.error.userMessage);
     return r;
   }, [gameCode]);
+  const loadFinalVoteProgress = useCallback(async () => {
+    if (!gameCode) return null;
+    const r = await getStaffFinalVoteProgress(gameCode);
+    if (r.ok) setFinalVoteProgress(r.value);
+    else setError(r.error.userMessage);
+    return r;
+  }, [gameCode]);
   const loadMissions = useCallback(async () => {
     if (!gameCode) return null;
     const r = await getStaffMissionOutcomes(gameCode);
@@ -163,17 +199,18 @@ export default function AdminGamePage() {
         return;
       }
       setOverview(r.value);
+      void loadAuthorityStatus();
       setError(null);
-      void Promise.all([loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions()]);
+      void Promise.all([loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress()]);
       unsubscribe = subscribeToStaffGameState(r.value.id, () => {
-        void Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions()]);
+        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress()]);
       });
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [gameCode, loadOverview, loadRoster, loadRoles, loadClues, loadComparisons, loadPressureRoutes, loadMissions]);
+  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress]);
   async function handleTransition(target: GameLifecycle) {
     if (!overview || !gameCode || commandPending) return;
     if (
@@ -197,7 +234,8 @@ export default function AdminGamePage() {
       setCommandPending(false);
       return;
     }
-    await loadOverview();
+    await Promise.all([loadOverview(), loadFinalVoteProgress()]);
+    await loadAuthorityStatus();
     setNotice("Lifecycle aggiornato.");
     setCommandPending(false);
   }
@@ -219,7 +257,7 @@ export default function AdminGamePage() {
       setPhaseCommandPending(false);
       return;
     }
-    await loadOverview();
+    await Promise.all([loadOverview(), loadFinalVoteProgress()]);
     setNotice("Fase narrativa aggiornata.");
     setPhaseCommandPending(false);
   }
@@ -240,10 +278,24 @@ export default function AdminGamePage() {
     setError(null);
     const r = await resetGameForTesting(gameCode);
     if (r.ok) {
-      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes()]);
+      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress()]);
       setNotice("Partita resettata.");
     } else setError(r.error.userMessage);
     setResetPending(false);
+  }
+  async function handleReleaseBblEvidence() {
+    if (!gameCode || evidenceReleasePending || overview?.lifecycle !== 'live' || !['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase)) return;
+    setEvidenceReleasePending(true);
+    setError(null);
+    try {
+      const release = await releaseBblScenarioEvidence(gameCode);
+      await Promise.all([loadOverview(), loadRoster(), loadClues()]);
+      setNotice(`${release.deliveredCount} frammenti rilasciati per la fase ${release.narrativePhase}.`);
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message.includes('RELEASE_FAILED') ? 'Impossibile rilasciare i frammenti in questa fase.' : 'Impossibile rilasciare i frammenti.');
+    } finally {
+      setEvidenceReleasePending(false);
+    }
   }
   async function handleMissionOutcome(missionId: string, outcome: MissionOutcome) {
     if (!gameCode) return;
@@ -304,20 +356,12 @@ export default function AdminGamePage() {
     try { await brainPersistence.executeApprovedProposal(overview.id, proposalId); await brain.refresh(); } catch (cause) { setError(cause instanceof Error && cause.message.includes('PHASE_CHANGED') ? 'La proposta non è più valida per la fase corrente.' : 'Impossibile eseguire la missione.') } finally { setBrainActionPending(undefined) }
   }, [brain, brainActionPending, brainPersistence, overview]);
   return (
-    <PageShell eyebrow="Control Room · game context" title="Regia">
-      <div className="admin-game-content max-w-2xl">
-        <Link
-          className="text-sm text-primary underline-offset-4"
-          to="/admin/games"
-        >
-          ← Torna alle partite
-        </Link>
-        <p className="mt-8 text-sm uppercase tracking-[0.16em] text-muted">
-          Game selezionato
-        </p>
-        <p className="mt-2 font-mono text-3xl font-semibold text-primary">
-          {gameCode}
-        </p>
+    <RegiaShell gameCode={gameCode} withSidebar>
+      <div className="admin-game-content admin-game-layout max-w-2xl">
+        <div className="regia-page-context">
+          <Link className="text-sm text-primary underline-offset-4" to="/admin/games">← Torna alle partite</Link>
+          <span className="sr-only">{gameCode}</span>
+        </div>
         <div className="mt-8" aria-live="polite">
           {!overview && !error && (
             <p role="status" className="text-muted">
@@ -346,30 +390,64 @@ export default function AdminGamePage() {
           )}
           {overview && (
             <>
-              <p className="text-xl font-semibold text-text">
-                {overview.event_name}
-              </p>
-              {overview.scenario_title && (
-                <p className="mt-2 text-sm text-muted">
-                  Scenario: <span className="font-semibold text-text">{overview.scenario_title}</span> · Versione {overview.scenario_version_number}
-                </p>
-              )}
+              <div className="regia-page-heading">
+                <div><p className="regia-kicker">{pageMeta[page]?.title ?? 'Regia'}</p><h1>{pageMeta[page]?.title ?? 'Regia'}</h1><p className="mt-2 text-sm text-muted">{pageMeta[page]?.subtitle}</p></div>
+                <div className="regia-event-context"><p className="admin-event-title text-xl font-semibold text-text">{overview.event_name}</p>{overview.scenario_title && <p className="admin-scenario-line mt-2 text-sm text-muted">Scenario: <span className="font-semibold text-text">{overview.scenario_title}</span> · Versione {overview.scenario_version_number}</p>}</div>
+              </div>
+              {page === 'dashboard' && <>
+              <RegiaDashboardGrid
+                overview={overview}
+                roster={roster}
+                roles={roles}
+                phaseLabels={narrativePhaseLabels}
+                allowed={allowed.filter((target) => target !== "aborted")}
+                nextPhase={nextPhase}
+                phaseActionLabels={narrativePhaseActionLabels}
+                canAssign={canAssign}
+                rolesAssigned={rolesAssigned}
+                acknowledgementsComplete={acknowledgementsComplete}
+                acknowledgedCount={acknowledgedCount}
+                commandPending={commandPending}
+                phaseCommandPending={phaseCommandPending}
+                roleCommandPending={roleCommandPending}
+                authorityReady={authorityReady}
+                onTransition={(target) => void handleTransition(target)}
+                onPhase={(target) => void handlePhase(target)}
+                onAssignRoles={() => void handleAssignRoles()}
+                lifecycleActionLabel={lifecycleActionLabel}
+                brain={brain}
+                finalVoteProgress={finalVoteProgress}
+              />
+              </>}
+              {page === 'experience' && <section className="regia-page-stack" aria-labelledby="experience-controls-title">
+                <article className="regia-command-panel regia-page-feature"><header className="regia-command-panel-header"><h2 id="experience-controls-title">Controllo esperienza</h2><span>{overview.lifecycle === 'live' ? 'LIVE' : 'STANDBY'}</span></header>
+                  <p className="regia-panel-label">Fase narrativa</p><p className="regia-phase-title">{narrativePhaseLabels[overview.narrative_phase as NarrativePhase] ?? overview.narrative_phase}</p>
+                  <p className="regia-phase-note">Il server resta autoritativo. Le azioni qui sotto aggiornano solo lo stato consentito per questa partita.</p>
+                  <div className="regia-page-actions">{nextPhase && <button className="action" type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete)} onClick={() => void handlePhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : narrativePhaseActionLabels[overview.narrative_phase as NarrativePhase]}</button>}{canAssign && <button className="action action-secondary" type="button" disabled={roleCommandPending || overview.player_count < 3 || roles === null} onClick={() => void handleAssignRoles()}>{roleCommandPending ? 'Assegnazione…' : 'Assegna ruoli'}</button>}{['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}{allowed.map((target) => { const blocked = target === 'live' && overview.lifecycle === 'checkin_open' && authorityReady !== true; return <button key={target} className="action action-secondary" type="button" disabled={commandPending || blocked} onClick={() => void handleTransition(target)}>{commandPending ? 'Operazione…' : blocked ? 'SCENARIO NON PRONTO' : lifecycleActionLabel(overview.lifecycle as GameLifecycle, target)}</button> })}</div>
+                  {overview.lifecycle === 'checkin_open' && allowed.includes('live') && authorityReady !== true && <p className="regia-action-note">La verità autoritativa della partita non è disponibile.</p>}
+                </article>
+                {overview.narrative_phase === 'briefing' && overview.briefing_title && <section className="admin-narrative-card" aria-labelledby="experience-briefing-title"><p className="regia-kicker">Briefing</p><h2 id="experience-briefing-title">{overview.briefing_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7">{overview.briefing_body}</p></section>}
+                {overview.narrative_phase === 'discovery' && overview.discovery_title && <section className="admin-narrative-card" aria-labelledby="experience-discovery-title"><p className="regia-kicker">Scoperta</p><h2 id="experience-discovery-title">{overview.discovery_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7">{overview.discovery_body}</p></section>}
+              </section>}
+              {page === 'players' && <section className="regia-command-panel" aria-labelledby="players-page-title"><header className="regia-command-panel-header"><h2 id="players-page-title">Roster giocatori</h2><span>{roster?.length ?? overview.player_count} PRESENTI</span></header>{roster?.length ? <div className="regia-player-table"><div className="regia-player-table-header" aria-hidden="true"><span>Nome</span><span>Tavolo</span><span>Stato</span></div><ul className="regia-player-list">{roster.map((player) => { const role = roles?.find((item) => item.player_id === player.player_id); return <li key={player.player_id}><span className="regia-player-name"><strong>{player.nickname}</strong><small>Tavolo {player.table_number} · Posto {player.seat_number}</small></span><em className={role?.role_acknowledged ? 'is-confirmed' : ''}>{role ? (role.role_acknowledged ? 'Confermato' : 'In attesa') : 'Connesso'}</em></li> })}</ul></div> : <p className="regia-empty-state">Nessun Player connesso.</p>}</section>}
+              {page === 'events' && <section className="regia-command-panel" aria-labelledby="events-page-title"><header className="regia-command-panel-header"><h2 id="events-page-title">Eventi e alert</h2><span>{acknowledgementsComplete ? 'STATO' : 'ATTENZIONE'}</span></header>{!roster && <p className="regia-empty-state">Caricamento roster Player in corso.</p>}{rolesAssigned && !acknowledgementsComplete && <ul className="regia-alert-list"><li><span aria-hidden="true">!</span>{acknowledgedCount} / {roles?.length ?? 0} ruoli confermati</li><li><span aria-hidden="true">!</span>{Math.max((roles?.length ?? 0) - acknowledgedCount, 0)} giocatori ancora in attesa</li></ul>}{roster && rolesAssigned && acknowledgementsComplete && <p className="regia-empty-state">Nessuna anomalia operativa rilevata.</p>}</section>}
+              {page === 'experience' && <>
               {overview.narrative_phase === "briefing" && overview.briefing_title && (
-                <section className="mt-6 border border-border p-4" aria-labelledby="staff-briefing-title">
+                <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-briefing-title">
                   <p className="text-sm uppercase tracking-[0.16em] text-muted">Briefing</p>
                   <h2 id="staff-briefing-title" className="mt-2 text-2xl font-semibold text-primary">{overview.briefing_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.briefing_body}</p>
                 </section>
               )}
               {overview.narrative_phase === "discovery" && overview.discovery_title && (
-                <section className="mt-6 border border-border p-4" aria-labelledby="staff-discovery-title">
+                <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-discovery-title">
                   <p className="text-sm uppercase tracking-[0.16em] text-muted">Scoperta</p>
                   <h2 id="staff-discovery-title" className="mt-2 text-2xl font-semibold text-primary">{overview.discovery_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.discovery_body}</p>
                 </section>
               )}
               {overview.narrative_phase === "discovery" && (
-                <section className="mt-6 border border-border p-4" aria-labelledby="staff-clues-title">
+                <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-clues-title">
                   <p className="text-sm uppercase tracking-[0.16em] text-muted">Frammenti dei tavoli</p>
                   <h2 id="staff-clues-title" className="sr-only">Frammenti dei tavoli</h2>
                   <div className="mt-4 grid gap-4">
@@ -381,7 +459,7 @@ export default function AdminGamePage() {
                 </section>
               )}
               {overview.narrative_phase === "comparison" && overview.comparison_title && (
-                <section className="mt-6 border border-border p-4" aria-labelledby="staff-comparison-title">
+                <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-comparison-title">
                   <p className="text-sm uppercase tracking-[0.16em] text-muted">Confronto</p>
                   <h2 id="staff-comparison-title" className="mt-2 text-2xl font-semibold text-primary">{overview.comparison_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.comparison_body}</p>
@@ -391,7 +469,7 @@ export default function AdminGamePage() {
                 </section>
               )}
               {overview.narrative_phase === "pressure" && overview.pressure_title && (
-                <section className="mt-6 border border-border p-4" aria-labelledby="staff-pressure-title">
+                <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-pressure-title">
                   <p className="text-sm uppercase tracking-[0.16em] text-muted">Pressione</p>
                   <h2 id="staff-pressure-title" className="mt-2 text-2xl font-semibold text-primary">{overview.pressure_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.pressure_body}</p>
@@ -400,48 +478,11 @@ export default function AdminGamePage() {
                   </div>
                 </section>
               )}
-              <dl className="mt-6 grid gap-5 border-t border-border pt-6 sm:grid-cols-2">
-                <div>
-                  <dt className="text-sm text-muted">Lifecycle</dt>
-                  <dd className="mt-1 font-semibold">{overview.lifecycle}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-muted">Narrative phase</dt>
-                  <dd className="mt-1 font-semibold">
-                    {narrativePhaseLabels[
-                      overview.narrative_phase as NarrativePhase
-                    ] ?? overview.narrative_phase}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-muted">Partecipanti</dt>
-                  <dd className="mt-1 text-2xl font-semibold text-primary">
-                    {overview.player_count}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-muted">Tavoli</dt>
-                  <dd className="mt-1 text-2xl font-semibold text-primary">
-                    {overview.table_count}
-                  </dd>
-                </div>
-              </dl>
-              <section
-                className="mt-10 border-t border-border pt-6"
-                aria-labelledby="roster-title"
-              >
-                <h2
-                  id="roster-title"
-                  className="text-sm font-semibold uppercase tracking-[0.16em] text-muted"
-                >
-                  Partecipanti
-                </h2>
+              </>}
+              {page === 'tables' && <details open id="regia-tables" className="admin-disclosure admin-panel admin-roster" aria-labelledby="roster-title">
+                <summary><span><strong id="roster-title">Dettaglio tavoli</strong><small>{roster?.length ?? overview.player_count} / {overview.table_count * seatsPerTable} posti occupati</small></span><b>Mostra</b></summary>
                 {roster ? (
                   <>
-                    <p className="mt-2 text-sm text-muted">
-                      {roster.length} / {overview.table_count * seatsPerTable}{" "}
-                      posti occupati
-                    </p>
                     <div className="roster-table-grid mt-5">
                       {Array.from({ length: overview.table_count }, (_, ti) => (
                         <section key={ti + 1}>
@@ -481,50 +522,10 @@ export default function AdminGamePage() {
                     Caricamento partecipanti…
                   </p>
                 )}
-              </section>
-              {canAssign && (
-                <section
-                  className="mt-10 border-t border-border pt-6"
-                  aria-labelledby="roles-control-title"
-                >
-                  <h2
-                    id="roles-control-title"
-                    className="text-sm font-semibold uppercase tracking-[0.16em] text-muted"
-                  >
-                    Ruoli
-                  </h2>
-                  <p className="mt-2 text-sm text-muted">
-                    {overview.player_count < 3
-                      ? "Servono almeno 3 partecipanti."
-                      : "Congela il roster assegnando i ruoli."}
-                  </p>
-                  <button
-                    className="action mt-5"
-                    type="button"
-                    disabled={
-                      roleCommandPending ||
-                      overview.player_count < 3 ||
-                      roles === null
-                    }
-                    onClick={() => void handleAssignRoles()}
-                  >
-                    {roleCommandPending
-                      ? "Assegnazione in corso…"
-                      : "Assegna ruoli"}
-                  </button>
-                </section>
-              )}
-              {rolesAssigned && (
-                <section
-                  className="mt-10 border-t border-border pt-6"
-                  aria-labelledby="assigned-roles-title"
-                >
-                  <h2
-                    id="assigned-roles-title"
-                    className="text-sm font-semibold uppercase tracking-[0.16em] text-muted"
-                  >
-                    Ruoli assegnati
-                  </h2>
+              </details>}
+              {page === 'roles' && rolesAssigned && (
+                <details open id="regia-roles" className="admin-disclosure admin-panel admin-roles" aria-labelledby="assigned-roles-title">
+                  <summary><span><strong id="assigned-roles-title">Ruoli assegnati</strong><small>{roles?.length ?? 0} giocatori · {acknowledgedCount} confermati</small></span><b>Mostra</b></summary>
                   <ul className="mt-4 grid gap-2">
                     {roles?.map((p) => (
                       <li
@@ -536,130 +537,31 @@ export default function AdminGamePage() {
                       </li>
                     ))}
                   </ul>
-                </section>
+                </details>
               )}
-              <section
-                className="mt-10 border-t border-border pt-6"
-                aria-labelledby="lifecycle-control-title"
-              >
-                <h2
-                  id="lifecycle-control-title"
-                  className="text-sm font-semibold uppercase tracking-[0.16em] text-muted"
-                >
-                  Controllo lifecycle
-                </h2>
-                <p className="mt-2 text-sm text-muted">
-                  Stato attuale:{" "}
-                  <span className="font-semibold text-text">
-                    {overview.lifecycle}
-                  </span>
-                </p>
-                {allowed.length ? (
-                  <div className="responsive-actions mt-5">
-                    {allowed.map((target) => (
-                      <button
-                        key={target}
-                        className="action"
-                        type="button"
-                        disabled={commandPending}
-                        onClick={() => void handleTransition(target)}
-                      >
-                        {commandPending
-                          ? "Operazione in corso…"
-                          : lifecycleActionLabel(
-                              overview.lifecycle as GameLifecycle,
-                              target,
-                            )}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-5 text-sm text-muted">
-                    Nessuna transizione disponibile.
-                  </p>
-                )}
-                {overview.lifecycle !== "live" && allowed.length > 0 && (
-                  <p className="mt-3 text-sm text-muted">
-                    Disponibile solo con lifecycle live.
-                  </p>
-                )}
-              </section>
-              <section
-                className="mt-10 border-t border-border pt-6"
-                aria-labelledby="narrative-phase-control-title"
-              >
-                <h2
-                  id="narrative-phase-control-title"
-                  className="text-sm font-semibold uppercase tracking-[0.16em] text-muted"
-                >
-                  Fase narrativa
-                </h2>
-                <p className="mt-4 text-sm text-muted">
-                  Fase corrente:{" "}
-                  <span className="font-semibold text-text">
-                    {narrativePhaseLabels[
-                      overview.narrative_phase as NarrativePhase
-                    ] ?? overview.narrative_phase}
-                  </span>
-                </p>
-                {rolesAssigned && <p className="mt-2 text-sm text-muted">Ruoli confermati: {acknowledgedCount} / {roles?.length ?? 0}</p>}
-                {nextPhase ? (
-                  <>
-                    <button
-                      className={`action mt-5 ${
-                        nextPhase === "role_reveal" && !rolesAssigned
-                          ? "cursor-not-allowed opacity-50"
-                          : ""
-                      }`}
-                      type="button"
-                      disabled={
-                        phaseCommandPending ||
-                        overview.lifecycle !== "live" ||
-                        (nextPhase === "role_reveal" && !rolesAssigned) ||
-                        (nextPhase === "briefing" && !acknowledgementsComplete)
-                      }
-                      onClick={() => void handlePhase(nextPhase)}
-                    >
-                      {phaseCommandPending
-                        ? "Operazione in corso…"
-                        : narrativePhaseActionLabels[
-                            overview.narrative_phase as NarrativePhase
-                          ]}
-                    </button>
-                    {nextPhase === "role_reveal" && !rolesAssigned && (
-                      <p className="mt-3 text-sm text-muted">
-                        Assegna i ruoli prima di avanzare.
-                      </p>
-                    )}
-                    {nextPhase === "briefing" && !acknowledgementsComplete && (
-                      <p className="mt-3 text-sm text-muted">Attendi la conferma di tutti i Player.</p>
-                    )}
-                  </>
-                ) : (
-                  <p className="mt-5 text-sm text-muted">
-                    Nessuna fase narrativa successiva.
-                  </p>
-                )}
-              </section>
-              {overview.reset_enabled && (
-                <section className="mt-10 border-t border-danger pt-6" aria-labelledby="danger-zone-title">
-                  <h2 id="danger-zone-title" className="text-sm font-semibold uppercase tracking-[0.16em] text-danger">DANGER ZONE</h2>
-                  <p className="mt-2 text-sm text-muted">Solo per partite di sviluppo e test.</p>
-                  <button className="action action-secondary mt-5" type="button" disabled={resetPending} onClick={() => void handleResetGame()}>
+              {page === 'danger' && (overview.reset_enabled || allowed.includes("aborted")) && (
+                <details open id="regia-danger" className="admin-disclosure admin-danger" aria-labelledby="danger-zone-title">
+                  <summary><span><strong id="danger-zone-title">Danger zone</strong><small>Solo sviluppo e test</small></span><b>Mostra</b></summary>
+                  {allowed.includes("aborted") && <button className="action action-secondary mt-4 admin-danger-action" type="button" disabled={commandPending} onClick={() => void handleTransition("aborted")}>
+                    {commandPending ? "Operazione…" : "Interrompi partita"}
+                  </button>}
+                  {overview.reset_enabled && <button className="action action-secondary mt-4" type="button" disabled={resetPending} onClick={() => void handleResetGame()}>
                     {resetPending ? "Reset in corso…" : "Reset partita test"}
-                  </button>
-                </section>
+                  </button>}
+                </details>
               )}
-              {missions && missions.length > 0 && <section className="mt-10 border-t border-border pt-6" aria-labelledby="mission-outcomes-title">
+              {page === 'advanced' && missions && missions.length > 0 && <section className="mt-10 border-t border-border pt-6" aria-labelledby="mission-outcomes-title">
                 <p className="text-sm uppercase tracking-[0.16em] text-muted">Missioni</p>
                 <h2 id="mission-outcomes-title" className="mt-2 text-2xl font-semibold text-primary">Esiti operativi</h2>
-                <ul className="mt-4 grid gap-3">{missions.map((mission) => <li key={mission.mission_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{mission.mission_type}</strong><span className="text-sm text-muted">{mission.status}</span></div><p className="mt-1 text-sm text-muted">Player {mission.player_id}{mission.target_player_id ? ` · obiettivo ${mission.target_player_id}` : ''} · fase {mission.phase}</p><p className="mt-2 text-sm">{mission.acknowledged_at ? 'Missione riconosciuta dal Player.' : 'In attesa di riconoscimento.'}</p>{mission.status === 'ACTIVE' && <div className="mt-3 flex flex-wrap gap-2"><button className="action" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'COMPLETED')}>Completa</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'FAILED')}>Fallita</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'EXPIRED')}>Scaduta</button></div>}</li>)}</ul>
+                <ul className="mt-4 grid gap-3">{missions.map((mission) => <li key={mission.mission_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{mission.mission_type}</strong><span className="text-sm text-muted">{mission.status}</span></div><p className="mt-1 text-sm text-muted">Player {mission.player_id}{mission.target_display_name ? ` · obiettivo ${mission.target_display_name}` : ''} · fase {mission.phase}</p><p className="mt-2 text-sm">{mission.acknowledged_at ? 'Missione riconosciuta dal Player.' : 'In attesa di riconoscimento.'}</p>{mission.status === 'ACTIVE' && <div className="mt-3 flex flex-wrap gap-2"><button className="action" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'COMPLETED')}>Completa</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'FAILED')}>Fallita</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'EXPIRED')}>Scaduta</button></div>}</li>)}</ul>
               </section>}
-              {brainConfig && <BrainRegiaPanel {...brain} onApprove={approveBrainProposal} onReject={rejectBrainProposal} onExecute={executeBrainProposal} pendingProposalId={brainActionPending} />}
+              {page === 'brain' && brainConfig && <section id="regia-brain-details" className="admin-disclosure-body brain-page-panel">
+                <BrainRegiaPanel {...brain} onApprove={approveBrainProposal} onReject={rejectBrainProposal} onExecute={executeBrainProposal} pendingProposalId={brainActionPending} />
+              </section>}
             </>
           )}
         </div>
       </div>
-    </PageShell>
+    </RegiaShell>
   );
 }

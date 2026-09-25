@@ -5,6 +5,23 @@ import { getMyPlayerState, isPlayerNotJoined, type PlayerGameState } from '../..
 import { acknowledgeMyRole } from '../../domain/player/player.role'
 import { subscribeToPlayerGameState } from '../../domain/player/player.realtime'
 import { acknowledgeMyMission, getPlayerMissionInstruction, loadMyActiveMissions, type PlayerActiveMission } from '../../domain/player/player.missions'
+import { loadMyFinalVote, loadMyFinalVoteCandidates, submitMyFinalVote, type PlayerFinalVote, type PlayerFinalVoteCandidate } from '../../domain/player/player.final-vote'
+import { loadMyFinalTheoryV2, submitMyFinalTheoryV2, type PlayerFinalTheoryV2 } from '../../domain/player/player.final-theory-v2'
+import PlayerEvidencePanel from './PlayerEvidencePanel'
+import PlayerFinalVotePanel from './PlayerFinalVotePanel'
+import PlayerFinalTheoryPanel from './PlayerFinalTheoryPanel'
+import PlayerRevealPanel from './PlayerRevealPanel'
+import { loadMyFinalReveal, type PlayerFinalReveal } from '../../domain/player/player.reveal'
+
+function PlayerTableFragment({ state }: { state: PlayerGameState }) {
+  const visiblePhases = new Set(['discovery', 'comparison', 'pressure', 'auction', 'deliberation', 'final_vote', 'reveal'])
+  if (!visiblePhases.has(state.narrative_phase) || !state.clue_title || !state.clue_body) return null
+  return <section className="player-fragment" aria-labelledby="player-table-fragment-title">
+    <p className="text-sm uppercase tracking-[0.16em] text-muted">Frammento del tavolo</p>
+    <h2 id="player-table-fragment-title" className="mt-2 text-2xl font-semibold text-primary">{state.clue_title}</h2>
+    <p className="mt-3 whitespace-pre-wrap leading-7 text-text">{state.clue_body}</p>
+  </section>
+}
 
 export default function PlayerShellPage() {
   const { gameCode } = useParams()
@@ -16,6 +33,20 @@ export default function PlayerShellPage() {
   const [missions, setMissions] = useState<PlayerActiveMission[]>([])
   const [missionError, setMissionError] = useState<string | null>(null)
   const [missionAckPending, setMissionAckPending] = useState(false)
+  const [finalVoteCandidates, setFinalVoteCandidates] = useState<PlayerFinalVoteCandidate[]>([])
+  const [finalVote, setFinalVote] = useState<PlayerFinalVote | null>(null)
+  const [selectedFinalVoteTarget, setSelectedFinalVoteTarget] = useState<string | null>(null)
+  const [finalVoteLoading, setFinalVoteLoading] = useState(false)
+  const [finalVoteSubmitting, setFinalVoteSubmitting] = useState(false)
+  const [finalVoteError, setFinalVoteError] = useState<string | null>(null)
+  const [finalTheory, setFinalTheory] = useState<PlayerFinalTheoryV2 | null>(null)
+  const [finalTheoryAvailable, setFinalTheoryAvailable] = useState(false)
+  const [selectedTheoryWho, setSelectedTheoryWho] = useState<string | null>(null)
+  const [selectedTheoryWhat, setSelectedTheoryWhat] = useState<string | null>(null)
+  const [selectedTheoryWhy, setSelectedTheoryWhy] = useState<string | null>(null)
+  const [finalTheorySubmitting, setFinalTheorySubmitting] = useState(false)
+  const [reveal, setReveal] = useState<PlayerFinalReveal | null>(null)
+  const [revealError, setRevealError] = useState<string | null>(null)
 
   const returnToJoin = useCallback(() => {
     setState(null)
@@ -23,6 +54,17 @@ export default function PlayerShellPage() {
     setMissions([])
     setMissionError(null)
     setMissionAckPending(false)
+    setFinalVoteCandidates([])
+    setFinalVote(null)
+    setSelectedFinalVoteTarget(null)
+    setFinalVoteError(null)
+    setFinalTheory(null)
+    setFinalTheoryAvailable(false)
+    setSelectedTheoryWho(null)
+    setSelectedTheoryWhat(null)
+    setSelectedTheoryWhy(null)
+    setReveal(null)
+    setRevealError(null)
     navigate(`/play/${gameCode}`, { replace: true })
   }, [gameCode, navigate])
 
@@ -45,6 +87,36 @@ export default function PlayerShellPage() {
     })
   }, [gameCode])
 
+  const refetchFinalVote = useCallback(() => {
+    if (!gameCode || state?.narrative_phase !== 'final_vote') return
+    setFinalVoteLoading(true)
+    setFinalVoteError(null)
+    void Promise.all([loadMyFinalVoteCandidates(gameCode), loadMyFinalVote(gameCode), loadMyFinalTheoryV2(gameCode)]).then(([candidatesResult, voteResult, theoryResult]) => {
+      if (!candidatesResult.ok) { setFinalVoteError(candidatesResult.error.userMessage); setFinalVoteLoading(false); return }
+      if (!voteResult.ok) { setFinalVoteError(voteResult.error.userMessage); setFinalVoteLoading(false); return }
+      setFinalVoteCandidates(candidatesResult.value)
+      setFinalVote(voteResult.value)
+      setSelectedFinalVoteTarget(voteResult.value?.target_player_id ?? null)
+      if (theoryResult.ok) {
+        setFinalTheory(theoryResult.value)
+        setFinalTheoryAvailable(theoryResult.value !== null)
+        setSelectedTheoryWho(theoryResult.value?.whoPlayerId ?? null)
+        setSelectedTheoryWhat(theoryResult.value?.whatChoiceId ?? null)
+        setSelectedTheoryWhy(theoryResult.value?.whyChoiceId ?? null)
+      }
+      setFinalVoteLoading(false)
+    })
+  }, [gameCode, state?.narrative_phase])
+
+  const refetchReveal = useCallback(() => {
+    if (!gameCode || (state?.narrative_phase !== 'reveal' && state?.lifecycle !== 'completed')) return
+    setRevealError(null)
+    void loadMyFinalReveal(gameCode).then((result) => {
+      if (result.ok) setReveal(result.value)
+      else setRevealError(result.error.userMessage)
+    })
+  }, [gameCode, state?.lifecycle, state?.narrative_phase])
+
   async function handleMissionAcknowledge(mission: PlayerActiveMission) {
     if (!gameCode || missionAckPending || mission.acknowledgedAt) return
     setMissionAckPending(true)
@@ -52,6 +124,27 @@ export default function PlayerShellPage() {
     if (result.ok) refetchMissions()
     else setMissionError(result.error.userMessage)
     setMissionAckPending(false)
+  }
+
+  async function handleFinalVoteSubmit() {
+    if (finalTheoryAvailable) {
+      if (!gameCode || !selectedTheoryWho || !selectedTheoryWhat || !selectedTheoryWhy || finalTheorySubmitting || finalTheory?.locked) return
+      setFinalTheorySubmitting(true)
+      setFinalVoteError(null)
+      const result = await submitMyFinalTheoryV2(gameCode, selectedTheoryWho, selectedTheoryWhat, selectedTheoryWhy)
+      if (result.ok) {
+        setFinalTheory({ ...result.value, whoChoices: finalTheory?.whoChoices ?? [], whatChoices: finalTheory?.whatChoices ?? [], whyChoices: finalTheory?.whyChoices ?? [] })
+      } else setFinalVoteError(result.error.userMessage)
+      setFinalTheorySubmitting(false)
+      return
+    }
+    if (!gameCode || !selectedFinalVoteTarget || finalVoteSubmitting || finalVote) return
+    setFinalVoteSubmitting(true)
+    setFinalVoteError(null)
+    const result = await submitMyFinalVote(gameCode, selectedFinalVoteTarget)
+    if (result.ok) setFinalVote(result.value)
+    else setFinalVoteError(result.error.userMessage)
+    setFinalVoteSubmitting(false)
   }
 
   useEffect(() => {
@@ -82,7 +175,9 @@ export default function PlayerShellPage() {
       applyAuthoritativeState(result)
     })
     refetchMissions()
-  }, [applyAuthoritativeState, gameCode, refetchMissions])
+    refetchFinalVote()
+    refetchReveal()
+  }, [applyAuthoritativeState, gameCode, refetchFinalVote, refetchMissions, refetchReveal])
 
   useEffect(() => {
     const handleFocus = () => refetch()
@@ -102,6 +197,13 @@ export default function PlayerShellPage() {
     return subscribeToPlayerGameState(state.game_id, refetch)
   }, [refetch, state?.game_id])
 
+  // The final-vote snapshot is an external authoritative source; sync it when the phase enters/re-enters final_vote.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { refetchFinalVote() }, [refetchFinalVote])
+  // Reveal is a server projection and becomes available only after the final phase boundary.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { refetchReveal() }, [refetchReveal])
+
   const title = state?.narrative_phase === 'briefing' ? 'Briefing'
     : state?.narrative_phase === 'discovery' ? 'Scoperta'
     : state?.narrative_phase === 'comparison' ? 'Confronto'
@@ -113,16 +215,18 @@ export default function PlayerShellPage() {
 
   function renderContent() {
     if (!state) return null
-    if (['deliberation', 'final_vote', 'reveal'].includes(state.narrative_phase)) return <section aria-labelledby="waiting-title"><h2 id="waiting-title" className="text-3xl font-semibold text-primary">Segui la Regia</h2><p className="mt-6 leading-7 text-text">La prossima istruzione arriverà dalla Regia.</p></section>
-    if (state.narrative_phase === 'briefing') return <section aria-labelledby="briefing-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="briefing-title" className="mt-3 text-3xl font-semibold text-primary">{state.briefing_title}</h2><p className="mt-6 whitespace-pre-wrap leading-7 text-text">{state.briefing_body}</p></section>
-    if (state.narrative_phase === 'discovery') return <section aria-labelledby="discovery-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="discovery-title" className="mt-3 text-3xl font-semibold text-primary">{state.discovery_title}</h2><p className="mt-6 whitespace-pre-wrap leading-7 text-text">{state.discovery_body}</p>{state.clue_title && state.clue_body && <section className="mt-10 border-t border-border pt-6" aria-labelledby="player-clue-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il vostro frammento</p><h3 id="player-clue-title" className="mt-2 text-2xl font-semibold text-primary">{state.clue_title}</h3><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.clue_body}</p></section>}</section>
-    if (state.narrative_phase === 'comparison') return <section aria-labelledby="comparison-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="comparison-title" className="mt-3 text-3xl font-semibold text-primary">{state.comparison_title}</h2><p className="mt-6 whitespace-pre-wrap leading-7 text-text">{state.comparison_body}</p>{state.clue_title && state.clue_body && <section className="mt-10 border-t border-border pt-6" aria-labelledby="comparison-clue-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il vostro frammento</p><h3 id="comparison-clue-title" className="mt-2 text-2xl font-semibold text-primary">{state.clue_title}</h3><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.clue_body}</p></section>}<section className="mt-10 border-t border-border pt-6" aria-labelledby="comparison-route-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Tavolo obiettivo</p><h3 id="comparison-route-title" className="mt-2 text-2xl font-semibold text-primary">Tavolo {state.comparison_target_table_number}</h3><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.comparison_instruction}</p></section></section>
-    if (state.narrative_phase === 'pressure') return <section aria-labelledby="pressure-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="pressure-title" className="mt-3 text-3xl font-semibold text-primary">{state.pressure_title}</h2><p className="mt-6 whitespace-pre-wrap leading-7 text-text">{state.pressure_body}</p>{state.clue_title && state.clue_body && <section className="mt-10 border-t border-border pt-6" aria-labelledby="pressure-clue-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il vostro frammento</p><h3 id="pressure-clue-title" className="mt-2 text-2xl font-semibold text-primary">{state.clue_title}</h3><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.clue_body}</p></section>}<section className="mt-10 border-t border-border pt-6" aria-labelledby="pressure-route-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Tavolo sotto pressione</p><h3 id="pressure-route-title" className="mt-2 text-2xl font-semibold text-primary">Tavolo {state.pressure_target_table_number}</h3><p className="mt-2 font-semibold text-primary">{state.pressure_route_title}</p><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.pressure_instruction}</p></section></section>
-    if (state.narrative_phase === 'lobby' || !state.role) return <><p className="text-xl font-semibold">Sei dentro.</p><p className="mt-6 text-muted">Attendi l’inizio.</p></>
-    return <><p className="text-sm uppercase tracking-[0.16em] text-muted">Il tuo ruolo privato</p><p className="mt-3 text-4xl font-semibold text-primary">{state.role === 'liar' ? 'Bugiardo' : state.role === 'accomplice' ? 'Complice' : 'Investigatore'}</p>{state.role_acknowledged ? <p className="mt-6 text-success">Ruolo confermato. Attendi la Regia.</p> : <><button className="action mt-6" type="button" disabled={ackPending} onClick={() => void handleAcknowledge()}>{ackPending ? 'Conferma in corso…' : 'Ho capito il mio ruolo'}</button>{ackError && <p role="alert" className="mt-3 text-danger">{ackError}</p>}</>}</>
+    if (state.narrative_phase === 'final_vote') return <>{finalTheoryAvailable ? <PlayerFinalTheoryPanel candidates={finalVoteCandidates} theory={finalTheory} selectedWho={selectedTheoryWho} selectedWhat={selectedTheoryWhat} selectedWhy={selectedTheoryWhy} loading={finalVoteLoading} submitting={finalTheorySubmitting} error={finalVoteError} onWho={setSelectedTheoryWho} onWhat={setSelectedTheoryWhat} onWhy={setSelectedTheoryWhy} onSubmit={() => void handleFinalVoteSubmit()} /> : <PlayerFinalVotePanel candidates={finalVoteCandidates} selectedTargetId={selectedFinalVoteTarget} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError} onSelect={setSelectedFinalVoteTarget} onSubmit={() => void handleFinalVoteSubmit()} />}<PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') return <>{reveal ? <PlayerRevealPanel reveal={reveal} /> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><p className="player-overline">Rivelazione</p><h2 id="waiting-title" className="text-3xl font-semibold text-primary">La rivelazione è in preparazione</h2><p className="mt-4 leading-7 text-text">{revealError ?? 'Attendi il risultato autorevole della partita.'}</p></section>}<PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'deliberation') return <><section className="player-waiting-moment" aria-labelledby="waiting-title"><p className="player-overline">Il prossimo momento</p><h2 id="waiting-title" className="text-3xl font-semibold text-primary">Segui la Regia</h2><p className="mt-4 leading-7 text-text">La prossima istruzione arriverà dalla Regia.</p></section><PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'briefing') return <section className="player-primary-moment" aria-labelledby="briefing-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="briefing-title" className="mt-3 text-3xl font-semibold text-primary">{state.briefing_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.briefing_body}</p></section>
+    if (state.narrative_phase === 'discovery') return <><section className="player-primary-moment" aria-labelledby="discovery-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="discovery-title" className="mt-3 text-3xl font-semibold text-primary">{state.discovery_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.discovery_body}</p></section><PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'comparison') return <><section aria-labelledby="comparison-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="comparison-title" className="mt-3 text-3xl font-semibold text-primary">{state.comparison_title}</h2><p className="mt-6 whitespace-pre-wrap leading-7 text-text">{state.comparison_body}</p><section className="mt-10 border-t border-border pt-6" aria-labelledby="comparison-route-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Tavolo obiettivo</p><h3 id="comparison-route-title" className="mt-2 text-2xl font-semibold text-primary">Tavolo {state.comparison_target_table_number}</h3><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.comparison_instruction}</p></section></section><PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'pressure') return <><section aria-labelledby="pressure-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="pressure-title" className="mt-3 text-3xl font-semibold text-primary">{state.pressure_title}</h2><p className="mt-6 whitespace-pre-wrap leading-7 text-text">{state.pressure_body}</p><section className="mt-10 border-t border-border pt-6" aria-labelledby="pressure-route-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Tavolo sotto pressione</p><h3 id="pressure-route-title" className="mt-2 text-2xl font-semibold text-primary">Tavolo {state.pressure_target_table_number}</h3><p className="mt-2 font-semibold text-primary">{state.pressure_route_title}</p><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.pressure_instruction}</p></section></section><PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'lobby' || !state.role) return <section className="player-lobby-moment" aria-labelledby="lobby-title"><p className="player-overline">La serata comincia qui</p><h2 id="lobby-title" className="mt-3 text-3xl font-semibold">Sei dentro.</h2><p className="mt-4 text-muted">Attendi l’inizio.</p></section>
+    return <section className="role-reveal-panel" aria-labelledby="role-reveal-title"><p className="player-overline">Il tuo ruolo è…</p><h2 id="role-reveal-title" className="role-reveal-name mt-3 text-4xl font-semibold text-primary">{state.role === 'liar' ? 'Bugiardo' : state.role === 'accomplice' ? 'Complice' : 'Investigatore'}</h2>{state.role_acknowledged ? <p className="mt-6 text-success">Ruolo confermato. Attendi la Regia.</p> : <><button className="action mt-6" type="button" disabled={ackPending} onClick={() => void handleAcknowledge()}>{ackPending ? 'Conferma in corso…' : 'Ho capito il mio ruolo'}</button>{ackError && <p role="alert" className="mt-3 text-danger">{ackError}</p>}</>}</section>
   }
 
   return <PageShell eyebrow="Player session" title={title}>
-    {state ? <div className="player-session max-w-2xl"><div className="player-session-bar"><span className="player-live"><i aria-hidden="true" /> LIVE</span><span className="player-identity">{state.nickname}</span><span className="player-placement">{`Tavolo ${state.table_number} · Posto ${state.seat_number}`}</span></div><div className="player-stage">{renderContent()}<section className="mt-10 border-t border-border pt-6" aria-labelledby="mission-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Missione</p>{missions[0] ? <div className="mt-3"><h2 id="mission-title" className="text-2xl font-semibold text-primary">{getPlayerMissionInstruction(missions[0])}</h2>{missions[0].targetPlayerId && <p className="mt-3 text-muted">Obiettivo: {missions[0].targetPlayerId}</p>}<p className="mt-3 text-sm text-muted">Fase: {missions[0].phase}</p>{missions[0].acknowledgedAt ? <p className="mt-4 text-sm text-success">Missione attiva</p> : <button className="action mt-4" type="button" disabled={missionAckPending} onClick={() => void handleMissionAcknowledge(missions[0])}>{missionAckPending ? 'Conferma in corso…' : 'HO CAPITO'}</button>}</div> : <p id="mission-title" className="mt-3 text-muted">Nessuna missione attiva.</p>}{missionError && <p className="mt-3 text-sm text-muted" role="status">Missione non disponibile in questo momento.</p>}</section></div><div className="player-session-footer"><span>Sessione attiva</span></div></div> : <div className="max-w-md"><p className="text-muted">{message}</p><Link className="action action-secondary form-action mt-6 w-fit" to={`/play/${gameCode}`}>Torna al join</Link></div>}
+    {state ? <div className="player-session player-shell max-w-2xl"><div className="player-session-bar"><span className="player-live"><i aria-hidden="true" /> LIVE</span><span className="player-identity">{state.nickname}</span><span className="player-placement">{`Tavolo ${state.table_number} · Posto ${state.seat_number}`}</span></div><div className="player-stage">{renderContent()}<PlayerEvidencePanel gameId={state.game_id} /><section className="player-mission mt-10 border-t border-border pt-6" aria-labelledby="mission-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Missione</p>{missions[0] ? <div className="mt-3"><h2 id="mission-title" className="text-2xl font-semibold text-primary">{getPlayerMissionInstruction(missions[0])}</h2>{missions[0].target && <p className="mt-3 text-muted">Obiettivo: {missions[0].target.displayName}</p>}<p className="mt-3 text-sm text-muted">Fase: {missions[0].phase}</p>{missions[0].acknowledgedAt ? <p className="mt-4 text-sm text-success">Missione attiva</p> : <button className="action mt-4" type="button" disabled={missionAckPending} onClick={() => void handleMissionAcknowledge(missions[0])}>{missionAckPending ? 'Conferma in corso…' : 'HO CAPITO'}</button>}</div> : <p id="mission-title" className="mt-3 text-muted">Nessuna missione attiva.</p>}{missionError && <p className="mt-3 text-sm text-muted" role="status">Missione non disponibile in questo momento.</p>}</section></div><div className="player-session-footer"><span>Sessione attiva</span></div></div> : <div className="max-w-md"><p className="text-muted">{message}</p><Link className="action action-secondary form-action mt-6 w-fit" to={`/play/${gameCode}`}>Torna al join</Link></div>}
   </PageShell>
 }

@@ -1,0 +1,16 @@
+begin;
+select plan(12);
+select has_table('public', 'player_evidence_deliveries', 'delivery table exists');
+select has_column('public', 'player_evidence_deliveries', 'evidence_id', 'reference-only evidence column exists');
+select has_column('public', 'player_evidence_deliveries', 'projection_fingerprint', 'projection fingerprint is retained');
+select col_not_null('public', 'player_evidence_deliveries', 'game_id', 'game ownership required');
+select col_not_null('public', 'player_evidence_deliveries', 'player_id', 'player ownership required');
+select col_not_null('public', 'player_evidence_deliveries', 'delivered_sequence', 'server sequence required');
+select has_index('public', 'player_evidence_deliveries', 'player_evidence_deliveries_player_idx', 'player delivery query index exists');
+select is(true, (select relrowsecurity from pg_class where oid = 'public.player_evidence_deliveries'::regclass), 'RLS enabled');
+select has_function('public', 'save_player_evidence_delivery', ARRAY['uuid','uuid','text','text'], 'save delivery RPC exists');
+select has_function('public', 'load_my_player_evidence_deliveries', ARRAY['uuid'], 'self-read RPC exists');
+select is(false, has_table_privilege('authenticated', 'public.player_evidence_deliveries', 'insert'), 'authenticated direct insert denied');
+select is(false, has_table_privilege('authenticated', 'public.player_evidence_deliveries', 'select'), 'authenticated direct select denied');
+select * from finish();
+rollback;

@@ -6,9 +6,8 @@ export function PageShell({ eyebrow, title, children }: PageShellProps) {
   return <main className="app-shell mx-auto flex min-h-svh w-full max-w-6xl flex-col px-4 py-4 sm:px-8 sm:py-6 lg:px-10">
     <header className="shell-header border-b border-border pb-5">
       <div className="brand-lockup">
-        <img className="brand-mark" src="/paw-logo.png" alt="PAW" />
         <div>
-          <p className="brand-wordmark">PAW <span>/</span> Liar System</p>
+          <p className="brand-wordmark">BLACK BULLS <span>/</span> LAB</p>
           <p className="brand-subtitle">A Cena Con Il Bugiardo</p>
         </div>
       </div>

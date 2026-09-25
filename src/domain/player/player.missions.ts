@@ -3,7 +3,8 @@ import { logger } from '../../lib/logging/logger'
 import { playerSupabaseClient } from '../../lib/supabase/player-client'
 
 export type PlayerMissionType = 'OBSERVE_PLAYER' | 'VERIFY_STATEMENT' | 'GAIN_TRUST' | 'SHARE_INFORMATION' | 'WITHHOLD_INFORMATION' | 'QUESTION_PLAYER' | 'PROTECT_PLAYER' | 'INFLUENCE_PLAYER' | 'FORM_ALLIANCE' | 'CHANGE_THEORY'
-export type PlayerActiveMission = { missionId: string; type: PlayerMissionType; targetPlayerId?: string; phase: string; status: 'ACTIVE'; acknowledgedAt?: string }
+export type PlayerMissionTarget = { type: 'PLAYER' | 'TABLE'; displayName: string }
+export type PlayerActiveMission = { missionId: string; type: PlayerMissionType; target?: PlayerMissionTarget; phase: string; status: 'ACTIVE'; acknowledgedAt?: string }
 
 const instructions: Record<PlayerMissionType, (target?: string) => string> = {
   OBSERVE_PLAYER: (target) => `Osserva ${target ?? 'il gruppo'} durante questa fase.`,
@@ -18,7 +19,7 @@ const instructions: Record<PlayerMissionType, (target?: string) => string> = {
   CHANGE_THEORY: (target) => `Confrontati con ${target ?? 'un giocatore'} e rivedi la tua teoria.`,
 }
 
-export function getPlayerMissionInstruction(mission: Pick<PlayerActiveMission, 'type' | 'targetPlayerId'>): string { return instructions[mission.type](mission.targetPlayerId) }
+export function getPlayerMissionInstruction(mission: Pick<PlayerActiveMission, 'type' | 'target'>): string { return instructions[mission.type](mission.target?.displayName) }
 
 function mapError(error: { message: string }): Result<never> {
   const safe: Record<string, { code: AppErrorCode; userMessage: string }> = {
@@ -37,7 +38,7 @@ export async function loadMyActiveMissions(gameCode: string): Promise<Result<Pla
   if (!session.data.session || session.data.session.user.is_anonymous !== true) return mapError({ message: 'AUTH_REQUIRED' })
   const { data, error } = await playerSupabaseClient.rpc('load_my_player_missions', { game_code: gameCode })
   if (error) { logger.warn('Player missions failed', { cause: error }); return mapError(error) }
-  return ok((data ?? []).map((row) => ({ missionId: row.mission_id, type: row.mission_type as PlayerMissionType, ...(row.target_player_id ? { targetPlayerId: row.target_player_id } : {}), phase: row.phase, status: 'ACTIVE' as const, ...(row.acknowledged_at ? { acknowledgedAt: row.acknowledged_at } : {}) })))
+  return ok((data ?? []).map((row) => ({ missionId: row.mission_id, type: row.mission_type as PlayerMissionType, ...((row.target_type === 'PLAYER' || row.target_type === 'TABLE') && row.target_display_name ? { target: { type: row.target_type, displayName: row.target_display_name } } : {}), phase: row.phase, status: 'ACTIVE' as const, ...(row.acknowledged_at ? { acknowledgedAt: row.acknowledged_at } : {}) })))
 }
 
 export async function acknowledgeMyMission(gameCode: string, missionId: string): Promise<Result<{ missionId: string; acknowledgedAt: string }>> {

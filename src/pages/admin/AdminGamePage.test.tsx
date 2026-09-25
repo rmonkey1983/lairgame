@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import AdminGamePage from './AdminGamePage'
 
-const { getStaffGameOverview, getStaffGameRoster, getStaffGameRoles, getStaffGameClues, getStaffGameComparisons, getStaffGamePressureRoutes, assignGameRoles, resetGameForTesting, transitionGameLifecycle, isStaleLifecycleError, transitionGameNarrativePhase, isStaleNarrativePhaseError, subscribeToStaffGameState } = vi.hoisted(() => ({ getStaffGameOverview: vi.fn(), getStaffGameRoster: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ player_id: string; nickname: string; table_number: number; seat_number: number; joined_at: string }> })), getStaffGameRoles: vi.fn(() => Promise.resolve({ ok: true, value: [] })), getStaffGameClues: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ table_number: number; title: string; body: string }> })), getStaffGameComparisons: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ source_table_number: number; target_table_number: number; instruction: string }> })), getStaffGamePressureRoutes: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ source_table_number: number; target_table_number: number; title: string; instruction: string }> })), assignGameRoles: vi.fn(), resetGameForTesting: vi.fn(), transitionGameLifecycle: vi.fn(), isStaleLifecycleError: vi.fn((error: { cause?: { message?: string } }) => error.cause?.message === 'STALE_GAME_STATE'), transitionGameNarrativePhase: vi.fn(), isStaleNarrativePhaseError: vi.fn((error: { cause?: { message?: string } }) => error.cause?.message === 'STALE_GAME_STATE'), subscribeToStaffGameState: vi.fn((gameId: string, onStateChanged: () => void, onStatus?: (status: string) => void) => { void gameId; void onStateChanged; void onStatus; return vi.fn() }) }))
-vi.mock('../../domain/session/staff.game.read', () => ({ getStaffGameOverview, getStaffGameRoster, getStaffGameRoles, getStaffGameClues, getStaffGameComparisons, getStaffGamePressureRoutes }))
+const { getStaffGameOverview, getStaffGameAuthorityStatus, getStaffGameRoster, getStaffGameRoles, getStaffGameClues, getStaffGameComparisons, getStaffGamePressureRoutes, getStaffFinalVoteProgress, assignGameRoles, resetGameForTesting, transitionGameLifecycle, isStaleLifecycleError, transitionGameNarrativePhase, isStaleNarrativePhaseError, subscribeToStaffGameState } = vi.hoisted(() => ({ getStaffGameOverview: vi.fn(), getStaffGameAuthorityStatus: vi.fn(() => Promise.resolve({ ok: true, value: { game_id: 'game-1', game_code: 'TEST01', ready: true } })), getStaffGameRoster: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ player_id: string; nickname: string; table_number: number; seat_number: number; joined_at: string }> })), getStaffGameRoles: vi.fn(() => Promise.resolve({ ok: true, value: [] })), getStaffGameClues: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ table_number: number; title: string; body: string }> })), getStaffGameComparisons: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ source_table_number: number; target_table_number: number; instruction: string }> })), getStaffGamePressureRoutes: vi.fn(() => Promise.resolve({ ok: true, value: [] as Array<{ source_table_number: number; target_table_number: number; title: string; instruction: string }> })), getStaffFinalVoteProgress: vi.fn(() => Promise.resolve({ ok: true, value: { submitted: 0, eligible: 0, locked: false } })), assignGameRoles: vi.fn(), resetGameForTesting: vi.fn(), transitionGameLifecycle: vi.fn(), isStaleLifecycleError: vi.fn((error: { cause?: { message?: string } }) => error.cause?.message === 'STALE_GAME_STATE'), transitionGameNarrativePhase: vi.fn(), isStaleNarrativePhaseError: vi.fn((error: { cause?: { message?: string } }) => error.cause?.message === 'STALE_GAME_STATE'), subscribeToStaffGameState: vi.fn((gameId: string, onStateChanged: () => void, onStatus?: (status: string) => void) => { void gameId; void onStateChanged; void onStatus; return vi.fn() }) }))
+vi.mock('../../domain/session/staff.game.read', () => ({ getStaffGameOverview, getStaffGameRoster, getStaffGameRoles, getStaffGameClues, getStaffGameComparisons, getStaffGamePressureRoutes, getStaffFinalVoteProgress }))
+vi.mock('../../domain/session/staff.game.authority', () => ({ getStaffGameAuthorityStatus }))
 vi.mock('../../domain/session/staff.game.roles.command', () => ({ assignGameRoles }))
 vi.mock('../../domain/session/staff.game.reset.command', () => ({ resetGameForTesting }))
 vi.mock('../../domain/session/staff.game.command', () => ({ transitionGameLifecycle, isStaleLifecycleError }))
@@ -22,7 +23,7 @@ describe('AdminGamePage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Caricamento overview…')
     expect(screen.getByText('TEST01')).toBeInTheDocument()
     expect(await screen.findByText('Local Event')).toBeInTheDocument()
-    expect(screen.getByText('5')).toBeInTheDocument()
+    expect(screen.getAllByText('5').length).toBeGreaterThan(0)
     expect(screen.getByText('2')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Torna alle partite/ })).toHaveAttribute('href', '/admin/games')
     expect(subscribeToStaffGameState).toHaveBeenCalledWith('game-1', expect.any(Function))
@@ -31,6 +32,7 @@ describe('AdminGamePage', () => {
     getStaffGameOverview.mockResolvedValue({ ok: true, value: { id: 'game-1', code: 'TEST01', lifecycle: 'live', narrative_phase: 'pressure', created_at: '2026-09-10T10:00:00Z', event_name: 'Local Event', table_count: 5, player_count: 0, reset_enabled: true } })
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderPage()
+    await userEvent.click(await screen.findByText('Danger zone'))
     const resetButton = await screen.findByRole('button', { name: 'Reset partita test' })
     await userEvent.click(resetButton)
     expect(window.confirm).toHaveBeenCalledWith('Reset TEST01?\nTutti i partecipanti verranno espulsi dalla partita.\nLo stato del game verrà azzerato e sarà pronto per una nuova partita.')
@@ -43,6 +45,7 @@ describe('AdminGamePage', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     resetGameForTesting.mockResolvedValue({ ok: true, value: { game_id: 'game-1', game_code: 'TEST01', lifecycle: 'checkin_open', narrative_phase: 'lobby', command_id: 'reset-1', reset_at: '2026-09-10T10:00:00Z' } })
     renderPage()
+    await userEvent.click(await screen.findByText('Danger zone'))
     await userEvent.click(await screen.findByRole('button', { name: 'Reset partita test' }))
     expect(resetGameForTesting).toHaveBeenCalledWith('TEST01')
     expect(await screen.findByText('Partita resettata.')).toBeInTheDocument()
@@ -80,6 +83,26 @@ describe('AdminGamePage', () => {
     expect(screen.getByText('Tavolo 1 → Tavolo 2')).toBeInTheDocument()
     expect(screen.getByText('Tavolo 5 → Tavolo 1')).toBeInTheDocument()
   })
+  it('shows aggregate final vote progress without exposing vote targets', async () => {
+    getStaffGameOverview.mockResolvedValue({ ok: true, value: { id: 'game-1', code: 'TEST01', lifecycle: 'live', narrative_phase: 'final_vote', created_at: '2026-09-10T10:00:00Z', event_name: 'Local Event', table_count: 5, player_count: 30 } })
+    getStaffFinalVoteProgress.mockResolvedValue({ ok: true, value: { submitted: 18, eligible: 30, locked: false } })
+    renderPage()
+    expect(await screen.findByText('Voti ricevuti')).toBeInTheDocument()
+    expect(screen.getByText('18 / 30')).toBeInTheDocument()
+    expect(screen.getByText('12 persone devono ancora votare.')).toBeInTheDocument()
+  })
+  it('refreshes aggregate final vote progress through the existing game realtime wake-up', async () => {
+    let wakeUp!: () => void
+    getStaffGameOverview.mockResolvedValue({ ok: true, value: { id: 'game-1', code: 'TEST01', lifecycle: 'live', narrative_phase: 'final_vote', created_at: '2026-09-10T10:00:00Z', event_name: 'Local Event', table_count: 5, player_count: 30 } })
+    getStaffFinalVoteProgress
+      .mockResolvedValueOnce({ ok: true, value: { submitted: 0, eligible: 30, locked: false } })
+      .mockResolvedValueOnce({ ok: true, value: { submitted: 1, eligible: 30, locked: false } })
+    subscribeToStaffGameState.mockImplementationOnce((_gameId: string, callback: () => void) => { wakeUp = callback; return vi.fn() })
+    renderPage()
+    expect(await screen.findByText('0 / 30')).toBeInTheDocument()
+    wakeUp()
+    expect(await screen.findByText('1 / 30')).toBeInTheDocument()
+  })
   it('renders occupied and empty seats across the selected tables', async () => {
     getStaffGameOverview.mockResolvedValue({ ok: true, value: { id: 'game-1', code: 'TEST01', lifecycle: 'checkin_open', narrative_phase: 'lobby', created_at: '2026-09-10T10:00:00Z', event_name: 'Local Event', starts_at: null, venue_name: null, table_count: 5, player_count: 2 } })
     getStaffGameRoster.mockResolvedValue({ ok: true, value: [
@@ -88,10 +111,11 @@ describe('AdminGamePage', () => {
     ] })
     renderPage()
     expect(await screen.findByText('2 / 30 posti occupati')).toBeInTheDocument()
+    await userEvent.click(await screen.findByText('Dettaglio tavoli'))
     expect(screen.getByRole('heading', { name: 'Tavolo 1' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Tavolo 5' })).toBeInTheDocument()
-    expect(screen.getByText('Alice')).toBeInTheDocument()
-    expect(screen.getByText('Bob')).toBeInTheDocument()
+    expect(screen.getAllByText('Alice').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Bob').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Posto vuoto')).toHaveLength(28)
   })
   it('refetches roster together with overview after a wake-up', async () => {
@@ -104,7 +128,7 @@ describe('AdminGamePage', () => {
     renderPage()
     await screen.findByText('0 / 30 posti occupati')
     wakeUp()
-    expect(await screen.findByText('Cara')).toBeInTheDocument()
+    expect((await screen.findAllByText('Cara')).length).toBeGreaterThan(0)
     expect(getStaffGameRoster).toHaveBeenCalledTimes(2)
   })
   it('cleans the selected game subscription on unmount', async () => {
@@ -132,6 +156,15 @@ describe('AdminGamePage', () => {
     expect(screen.getByRole('button', { name: 'Interrompi partita' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Metti in pausa' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Completa partita' })).not.toBeInTheDocument()
+  })
+  it('shows the authoritative truth blocker and does not invoke start', async () => {
+    getStaffGameOverview.mockResolvedValue({ ok: true, value: { id: 'game-1', code: 'TEST01', lifecycle: 'checkin_open', narrative_phase: 'lobby', created_at: '2026-09-10T10:00:00Z', event_name: 'Local Event', table_count: 5, player_count: 0 } })
+    getStaffGameAuthorityStatus.mockResolvedValue({ ok: true, value: { game_id: 'game-1', game_code: 'TEST01', ready: false } })
+    renderPage()
+    const startButton = await screen.findByRole('button', { name: 'SCENARIO NON PRONTO' })
+    expect(startButton).toBeDisabled()
+    expect(screen.getByText('La verità autoritativa della partita non è disponibile.')).toBeInTheDocument()
+    expect(transitionGameLifecycle).not.toHaveBeenCalled()
   })
   it('disables controls while pending and renders authoritative success', async () => {
     let resolveCommand!: (value: unknown) => void
@@ -275,7 +308,7 @@ describe('AdminGamePage', () => {
     ] as never })
     renderPage()
     const button = await screen.findByRole('button', { name: 'Vai al briefing' })
-    expect(screen.getByText('Ruoli confermati: 1 / 3')).toBeInTheDocument()
+    expect(screen.getByText(/Ruoli confermati: 1 \/ 3/)).toBeInTheDocument()
     expect(button).toBeDisabled()
     expect(screen.getByText('Attendi la conferma di tutti i Player.')).toBeInTheDocument()
   })

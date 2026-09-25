@@ -3,7 +3,7 @@ import { logger } from '../../lib/logging/logger'
 import { staffSupabaseClient } from '../../lib/supabase/staff-client'
 
 export type MissionOutcome = 'COMPLETED' | 'FAILED' | 'EXPIRED'
-export type StaffGameMission = { mission_id: string; mission_type: string; player_id: string; target_player_id: string | null; phase: string; status: 'ACTIVE' | MissionOutcome; acknowledged_at: string | null; outcome_at: string | null; outcome_reason: string | null }
+export type StaffGameMission = { mission_id: string; mission_type: string; player_id: string; target_player_id: string | null; target_table_id: string | null; target_type: 'PLAYER' | 'TABLE' | null; target_display_name: string | null; phase: string; status: 'ACTIVE' | MissionOutcome; acknowledged_at: string | null; outcome_at: string | null; outcome_reason: string | null }
 
 function mapError(error: { message: string }): Result<never> {
   const messages: Record<string, { code: 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION'; message: string }> = {

@@ -1,0 +1,56 @@
+import { appError, fail, ok, type AppErrorCode, type Result } from '../../lib/errors/error.contracts'
+import { logger } from '../../lib/logging/logger'
+import { playerSupabaseClient } from '../../lib/supabase/player-client'
+
+export type PlayerFinalReveal = {
+  status: 'AVAILABLE'
+  liar_player_id: string
+  liar_display_name: string
+  accomplice_player_id: string
+  accomplice_display_name: string
+  scapegoat_player_id: string
+  scapegoat_display_name: string
+  controlled_lie_dimension: string | null
+  truthful_value: string | null
+  altered_value: string | null
+  vote_target_player_id: string | null
+  vote_target_display_name: string | null
+  vote_is_correct: boolean | null
+  source_kind?: 'PERSONALIZED' | 'BBL_SCENARIO'
+  correct_what_label?: string | null
+  correct_why_label?: string | null
+  scapegoat_is_innocent?: boolean | null
+  reveal_narrative?: string | null
+  scapegoat_explanation?: string | null
+  theory_submitted?: boolean | null
+  theory_who_player_id?: string | null
+  theory_who_display_name?: string | null
+  theory_what_choice_id?: string | null
+  theory_what_label?: string | null
+  theory_why_choice_id?: string | null
+  theory_why_label?: string | null
+  theory_who_correct?: boolean | null
+  theory_what_correct?: boolean | null
+  theory_why_correct?: boolean | null
+  theory_dimensions_correct?: number | null
+}
+
+function mapError(error: { message: string }): Result<never> {
+  const safe: Record<string, { code: AppErrorCode; userMessage: string }> = {
+    AUTH_ANONYMOUS_REQUIRED: { code: 'FORBIDDEN', userMessage: 'Questa sessione non può vedere la rivelazione.' },
+    GAME_NOT_FOUND: { code: 'NOT_FOUND', userMessage: 'Partita non trovata.' },
+    PLAYER_NOT_JOINED: { code: 'PLAYER_NOT_JOINED', userMessage: 'La tua presenza nella partita non è più attiva.' },
+    REVEAL_NOT_READY: { code: 'CONFLICT', userMessage: 'La rivelazione non è ancora disponibile.' },
+  }
+  const mapped = safe[error.message]
+  return fail(appError(mapped?.code ?? 'UNKNOWN', mapped?.userMessage ?? 'Rivelazione non disponibile.', { cause: error, retryable: !mapped }))
+}
+
+export async function loadMyFinalReveal(gameCode: string): Promise<Result<PlayerFinalReveal | null>> {
+  if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
+  const { data, error } = await playerSupabaseClient.rpc('load_my_final_reveal', { game_code: gameCode })
+  if (error) { logger.warn('Player final reveal failed', { cause: error }); return mapError(error) }
+  const row = data?.[0]
+  if (!row || row.status === 'UNAVAILABLE') return ok(null)
+  return ok(row as PlayerFinalReveal)
+}

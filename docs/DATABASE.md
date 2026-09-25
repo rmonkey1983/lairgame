@@ -66,4 +66,55 @@ Le funzioni `SECURITY DEFINER` privilegiate non devono vivere in schemi esposti 
 
 `brain_snapshots` conserva punti temporali significativi per l'analisi Staff: fase, motivo, fingerprint idempotente e metriche aggregate limitate. La sequence è assegnata sotto lock del Game; i retry dello stesso fingerprint restituiscono la riga esistente. Un trigger server-side registra gli ingressi di fase; gli altri motivi possono essere registrati dal command layer con `append_brain_snapshot`.
 
-La tabella non concede CRUD al browser. `load_brain_snapshots` e `append_brain_snapshot` seguono il wrapper pubblico invoker e l'implementazione privata definer con `search_path = ''`, e sono disponibili solo a Staff attivo. ScenarioTruth, grafi raw, prompt AI e report completo non sono persistiti.
+La tabella non concede CRUD al browser. `load_brain_snapshots` e `append_brain_snapshot` seguono il wrapper pubblico invoker e l’implementazione privata definer con `search_path = ''`, e sono disponibili solo a Staff attivo. ScenarioTruth, grafi raw, prompt AI e report completo non sono persistiti.
+
+## Final vote e decision history (Milestone 25)
+
+`game_final_votes` conserva al massimo un voto per Player e Game, con target e confidenza opzionale. Il Player scrive tramite `submit_final_vote`; la Regia idrata tutti i voti tramite `load_staff_final_voting`. Il passaggio `final_vote`→`reveal` imposta il lock server-side: dopo il lock il voto è immutabile.
+
+`brain_decision_history` conserva set significativi di decisioni Brain in forma strutturata, con sequence e fingerprint. Il retry dello stesso set è idempotente e non genera un nuovo record o snapshot. Entrambe le tabelle sono deny-by-default; i wrapper pubblici sono invoker e le implementazioni private definer con `search_path = ''`. Evidence e payload non ammettono ScenarioTruth o altri segreti.
+## V2 authority persistence (v0.71)
+
+`authoritative_game_packages` and `game_scenario_truth` remain the single
+Game-scoped authority slots. V2 rows carry explicit contract/source/version
+fields and immutable JSON snapshots; existing V1 rows are not reinterpreted.
+The V2 Staff RPCs persist the package, exactly ten Catalog V2 entries and the
+fifteen-entry Mission Blueprint snapshot, then atomically create one locked
+truth. Package, truth and internal catalog tables remain RLS deny-by-default;
+there is no direct browser CRUD and no runtime activation in v0.71.
+## BBL V2 runtime gate (v0.72)
+
+The existing `private.assert_game_authority_ready(uuid)` branches by the
+stored truth contract. `game-scenario-truth-v1` continues through the V1
+PERSONALIZED checks. A locked `game-scenario-truth-v2` with source
+`BBL_SCENARIO` is accepted only when the single package slot is READY, bound to
+the Game ScenarioVersion and package fingerprint, and its snapshots contain
+the expected ten Catalog entries, five catalog audience slots, fifteen Mission
+Blueprint entries, runtime plan, Path A/B distribution and safe release plan.
+
+The lifecycle command still owns the transaction and leaves the Game in
+`checkin_open` on any failure. No package repair, truth publication, mission
+instantiation or Player delivery occurs at the gate.
+
+## BBL V2 runtime delivery (v0.73)
+
+`release_bbl_scenario_evidence(game_code, command_id)` is the explicit active
+Staff command for converting eligible Catalog V2 entries into the existing
+`player_evidence_deliveries` rows. It locks the Game, consumes persisted
+release/distribution snapshots, maps `SCENARIO_TABLE_1`–`SCENARIO_TABLE_5` to
+actual `game_tables.table_number`, and materializes one authorized row per
+current Player at that table. The audit row is idempotent by Game/command ID;
+the delivery unique key makes retries safe. Mission entries are never inserted
+directly into `brain_missions`: the domain adapter feeds the existing approved
+Regia proposal → `execute_approved_regia_proposal` path.
+### v0.73A — Mission table targets
+
+`brain_missions.target_table_id` is an additive nullable FK to `game_tables`. A Mission cannot have both a Player and Table target. The existing BBL activation guard and proposal executor validate same-game, valid-table, and owner/target-table separation. No parallel table-mission table or RPC exists.
+## BBL Final Theory V2 (v0.74)
+
+`game_final_theories_v2` stores the latest structured answer per Player/Game;
+`game_final_theory_v2_history` is append-only and preserves revisions. Both
+tables are deny-by-default. Player submission and own-state projection use
+private SECURITY DEFINER RPCs with empty `search_path`; Staff evaluation is a
+separate read RPC. The existing `games.final_vote_locked_at` boundary freezes
+V2 answers when the Game leaves `final_vote`.

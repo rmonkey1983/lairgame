@@ -8,16 +8,27 @@ const getState = vi.hoisted(() => vi.fn())
 const subscribe = vi.hoisted(() => vi.fn(() => vi.fn()))
 const acknowledge = vi.hoisted(() => vi.fn())
 const loadMissions = vi.hoisted(() => vi.fn())
+const loadReveal = vi.hoisted(() => vi.fn())
 vi.mock('../../domain/player/player.state', () => ({ getMyPlayerState: getState, isPlayerNotJoined: (result: { ok: boolean; error?: { code?: string } }) => !result.ok && result.error?.code === 'PLAYER_NOT_JOINED' }))
 vi.mock('../../domain/player/player.realtime', () => ({ subscribeToPlayerGameState: subscribe }))
 vi.mock('../../domain/player/player.role', () => ({ acknowledgeMyRole: acknowledge }))
-vi.mock('../../domain/player/player.missions', () => ({ loadMyActiveMissions: loadMissions, getPlayerMissionInstruction: (mission: { type: string; targetPlayerId?: string }) => `${mission.type} ${mission.targetPlayerId ?? ''}`.trim() }))
+vi.mock('../../domain/player/player.missions', () => ({ loadMyActiveMissions: loadMissions, getPlayerMissionInstruction: (mission: { type: string; target?: { displayName: string } }) => `${mission.type} ${mission.target?.displayName ?? ''}`.trim() }))
+vi.mock('../../domain/player/player.reveal', () => ({ loadMyFinalReveal: loadReveal }))
 
 function renderShell() {
   return render(<MemoryRouter initialEntries={['/play/JOIN-ONE/session']}><Routes><Route path="/play/:gameCode/session" element={<PlayerShellPage />} /><Route path="/play/:gameCode" element={<p>join route</p>} /></Routes></MemoryRouter>)
 }
 
-beforeEach(() => { loadMissions.mockResolvedValue({ ok: true, value: [] }) })
+beforeEach(() => {
+  getState.mockReset()
+  subscribe.mockReset()
+  subscribe.mockImplementation(() => vi.fn())
+  acknowledge.mockReset()
+  loadMissions.mockReset()
+  loadMissions.mockResolvedValue({ ok: true, value: [] })
+  loadReveal.mockReset()
+  loadReveal.mockResolvedValue({ ok: true, value: null })
+})
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('PlayerShellPage', () => {
@@ -78,14 +89,15 @@ describe('PlayerShellPage', () => {
     getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'pressure', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator' } })
     loadMissions
       .mockResolvedValueOnce({ ok: true, value: [] })
-      .mockResolvedValueOnce({ ok: true, value: [{ missionId: 'mission-1', type: 'QUESTION_PLAYER', targetPlayerId: 'P12', phase: 'DOUBT', status: 'ACTIVE' }] })
+      .mockResolvedValueOnce({ ok: true, value: [{ missionId: 'mission-1', type: 'QUESTION_PLAYER', target: { type: 'PLAYER', displayName: 'Luana' }, phase: 'DOUBT', status: 'ACTIVE' }] })
     let wakeUp!: () => void
     subscribe.mockImplementationOnce((...args: unknown[]) => { wakeUp = args[1] as () => void; return vi.fn() })
     renderShell()
     expect(await screen.findByText('Nessuna missione attiva.')).toBeInTheDocument()
     wakeUp()
-    expect(await screen.findByText('QUESTION_PLAYER P12')).toBeInTheDocument()
-    expect(screen.getByText('Obiettivo: P12')).toBeInTheDocument()
+    expect(await screen.findByText('QUESTION_PLAYER Luana')).toBeInTheDocument()
+    expect(screen.getByText('Obiettivo: Luana')).toBeInTheDocument()
+    expect(screen.queryByText('P12')).not.toBeInTheDocument()
     expect(screen.getByText('Fase: DOUBT')).toBeInTheDocument()
   })
 
@@ -100,7 +112,7 @@ describe('PlayerShellPage', () => {
     wakeUp()
     expect(await screen.findByText('Guardatevi intorno')).toBeInTheDocument()
     expect(screen.getByText('Parlate al vostro tavolo.')).toBeInTheDocument()
-    expect(screen.getByText('Il vostro frammento')).toBeInTheDocument()
+    expect(screen.getByText('Frammento del tavolo')).toBeInTheDocument()
     expect(screen.getByText('Il biglietto')).toBeInTheDocument()
     expect(screen.getByText('Un biglietto è stato trovato.')).toBeInTheDocument()
     expect(screen.queryByText('Titolo briefing')).not.toBeInTheDocument()
@@ -119,7 +131,7 @@ describe('PlayerShellPage', () => {
     renderShell()
     expect(await screen.findByRole('heading', { name: 'Confrontate i frammenti' })).toBeInTheDocument()
     expect(screen.getByText('Tavolo 4')).toBeInTheDocument()
-    expect(screen.getByText('Il vostro frammento')).toBeInTheDocument()
+    expect(screen.getByText('Frammento del tavolo')).toBeInTheDocument()
     expect(screen.queryByText('Tavolo 1')).not.toBeInTheDocument()
   })
 
@@ -130,6 +142,35 @@ describe('PlayerShellPage', () => {
     expect(screen.getByText('Tavolo 3')).toBeInTheDocument()
     expect(screen.getByText('La domanda scomoda')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('keeps final reveal unavailable before the reveal phase', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'deliberation', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator', clue_title: 'Il bicchiere', clue_body: 'Un bicchiere è stato spostato.' } })
+    renderShell()
+    expect(await screen.findByText('Segui la Regia')).toBeInTheDocument()
+    expect(screen.getByText('Frammento del tavolo')).toBeInTheDocument()
+    expect(screen.getByText('Un bicchiere è stato spostato.')).toBeInTheDocument()
+    expect(loadReveal).not.toHaveBeenCalled()
+  })
+
+  it('renders the authoritative final reveal and own correct vote', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'reveal', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator' } })
+    loadReveal.mockResolvedValue({ ok: true, value: { status: 'AVAILABLE', liar_player_id: 'liar-1', liar_display_name: 'Geni', accomplice_player_id: 'accomplice-1', accomplice_display_name: 'Ada', scapegoat_player_id: 'scapegoat-1', scapegoat_display_name: 'Luca', controlled_lie_dimension: 'destination', truthful_value: 'Ravenna', altered_value: 'Lucca', vote_target_player_id: 'liar-1', vote_target_display_name: 'Geni', vote_is_correct: true } })
+    renderShell()
+    expect(await screen.findByRole('heading', { name: /Il bugiardo era Geni/ })).toBeInTheDocument()
+    expect(screen.getByText('Hai indovinato.')).toBeInTheDocument()
+    expect(screen.getByText(/destination reale era Ravenna/)).toBeInTheDocument()
+    expect(screen.getByText(/trasformata in Lucca/)).toBeInTheDocument()
+    expect(screen.getByText('Ada')).toBeInTheDocument()
+    expect(screen.getByText('Luca')).toBeInTheDocument()
+  })
+
+  it('keeps the final reveal after lifecycle completion', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'completed', narrative_phase: 'reveal', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator' } })
+    loadReveal.mockResolvedValue({ ok: true, value: { status: 'AVAILABLE', liar_player_id: 'liar-1', liar_display_name: 'Geni', accomplice_player_id: 'accomplice-1', accomplice_display_name: 'Ada', scapegoat_player_id: 'scapegoat-1', scapegoat_display_name: 'Luca', controlled_lie_dimension: 'destination', truthful_value: 'Ravenna', altered_value: 'Lucca', vote_target_player_id: null, vote_target_display_name: null, vote_is_correct: null } })
+    renderShell()
+    expect(await screen.findByText('Il bugiardo era Geni')).toBeInTheDocument()
+    expect(screen.getByText('Nessun voto registrato')).toBeInTheDocument()
   })
 
   it('returns a reset Player to the join screen without changing Auth state', async () => {

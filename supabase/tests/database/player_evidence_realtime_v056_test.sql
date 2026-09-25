@@ -1,0 +1,10 @@
+begin;
+select plan(7);
+select has_function('private','broadcast_player_evidence_delivery',ARRAY[]::text[],'delivery trigger function exists');
+select has_function('private','can_receive_player_evidence_topic',ARRAY[]::text[],'player topic authorization exists');
+select has_trigger('public','player_evidence_deliveries','player_evidence_delivery_broadcast','delivery broadcast trigger exists');
+select is(false,has_function_privilege('anon','private.broadcast_player_evidence_delivery()','execute'),'anonymous cannot invoke broadcaster');
+select is(false,has_table_privilege('authenticated','public.player_evidence_deliveries','select'),'delivery table remains directly unreadable');
+select is(true,(select relrowsecurity from pg_class where oid='public.player_evidence_deliveries'::regclass),'delivery RLS remains enabled');
+select is(true,exists(select 1 from pg_policies where schemaname='realtime' and tablename='messages' and policyname='authenticated players receive own evidence delivery broadcasts'),'private player receive policy exists');
+select * from finish(); rollback;

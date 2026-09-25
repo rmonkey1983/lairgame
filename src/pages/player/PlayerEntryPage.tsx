@@ -25,11 +25,12 @@ export default function PlayerEntryPage() {
 
   return <PageShell eyebrow="Player entry / Check-in" title="Entra nella partita">
     <div className="max-w-xl">
+      <div className="entry-hero" aria-hidden="true"><p className="entry-hero-title">A Cena Con<br /><span>Il Bugiardo</span></p><p className="entry-hero-line">La verità lascia sempre tracce.</p></div>
       <p className="max-w-md text-lg leading-7 text-muted">Prendi posto. Il resto succede lontano dallo schermo.</p>
-      <div className="entry-card mt-8 max-w-md border border-border bg-surface p-5 sm:p-7">
+      <div className="entry-card mt-6 max-w-md border border-border bg-surface p-5 sm:p-7">
       <p className="text-sm uppercase tracking-[0.16em] text-muted">Codice partita</p>
       <p className="entry-code mt-2 font-mono text-3xl font-semibold text-primary">{gameCode}</p>
-      <form className="mt-8 grid gap-5" onSubmit={handleSubmit}>
+      <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
         <label className="grid gap-2 text-sm font-semibold" htmlFor="nickname">Nickname
           <input id="nickname" autoComplete="nickname" value={nickname} onChange={(event) => setNickname(event.target.value)} />
         </label>

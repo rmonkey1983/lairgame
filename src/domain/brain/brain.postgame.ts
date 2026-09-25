@@ -6,8 +6,8 @@ import type { DirectorProposal, DirectorStrategy } from './brain.director'
 import type { RegiaProposal } from './brain.regia'
 import type { SuspicionGraph } from './brain.suspicion'
 
-export type FinalVote = { voterPlayerId: string; targetPlayerId: string }
-export type FinalVotingData = { votes: FinalVote[]; liarPlayerId?: string }
+export type FinalVote = { sessionId?: string; voterPlayerId: string; targetPlayerId: string; confidence?: 'LOW' | 'MEDIUM' | 'HIGH' | null; submittedAt?: string; locked?: boolean }
+export type FinalVotingData = { eligibleVoters?: string[]; votes: FinalVote[]; locked?: boolean; liarPlayerId?: string; accomplicePlayerId?: string; scapegoatPlayerId?: string }
 
 export type TheorySnapshot = {
   sequence: number
@@ -69,6 +69,28 @@ export type FinalGameOutcome = {
   finalVotes: number
   identifiedByPlayers: number
   totalVotes: number
+  eligibleVoters: number
+  votesCast: number
+  turnout: number | null
+  votesForAccomplice: number
+  votesForScapegoat: number
+  otherVotes: number
+  correctIdentificationRate: number | null
+  confidenceDistribution: Record<'LOW' | 'MEDIUM' | 'HIGH' | 'UNSPECIFIED', number>
+}
+
+export type PersistedBrainDecision = {
+  sessionId: string
+  decisionId: string
+  sequence: number
+  phase: GamePhase
+  type: BrainDecisionType
+  severity: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH'
+  scope: BrainDecision['scope']
+  evidence: BrainDecision['evidence']
+  setFingerprint: string
+  fingerprint: string
+  createdAt: string
 }
 
 export type TheoryDynamicsAnalysis = {
@@ -125,8 +147,8 @@ export type InterventionAnalysisItem = {
 
 export type InterventionAnalysis = { items: InterventionAnalysisItem[]; funnel: { proposals: number; approved: number; executed: number; delivered: number; acknowledged: number; completed: number } }
 export type BrainPerformanceAnalysis = { decisionsGenerated: number; directorProposalsGenerated: number; regiaApproved: number; regiaRejected: number; missionsExecuted: number; deterministicFallbackCount: number | null; aiUsedCount: number | null; invalidProposalCount: number | null }
-export type PostGameAnalysisWarning = 'LOW_SUSPICION_COVERAGE' | 'LOW_TRUST_COVERAGE' | 'INCOMPLETE_EVENT_HISTORY' | 'MISSING_FINAL_VOTE' | 'LOW_MISSION_OUTCOME_COVERAGE' | 'INCOMPLETE_INTERVENTION_TRACE'
-export type PostGameDataQuality = { completeEventTimeline: boolean; trustDataAvailable: boolean; suspicionDataAvailable: boolean; votingDataAvailable: boolean; missionOutcomeCoverage: number | null; missingSignals: string[] }
+export type PostGameAnalysisWarning = 'LOW_SUSPICION_COVERAGE' | 'LOW_TRUST_COVERAGE' | 'INCOMPLETE_EVENT_HISTORY' | 'MISSING_FINAL_VOTE' | 'MISSING_DECISION_HISTORY' | 'LOW_MISSION_OUTCOME_COVERAGE' | 'INCOMPLETE_INTERVENTION_TRACE'
+export type PostGameDataQuality = { completeEventTimeline: boolean; trustDataAvailable: boolean; suspicionDataAvailable: boolean; votingDataAvailable: boolean; decisionHistoryAvailable?: boolean; missionOutcomeCoverage: number | null; missingSignals: string[] }
 
 export type PostGameAnalysisInput = {
   sessionId: string
@@ -144,6 +166,7 @@ export type PostGameAnalysisInput = {
   theoryHistory?: TheorySnapshot[]
   finalVoting?: FinalVotingData
   brainSnapshots?: PersistedBrainSnapshot[]
+  decisionHistory?: PersistedBrainDecision[]
 }
 
 function clamp(value: number): number { return Number(Math.max(0, Math.min(1, value)).toFixed(6)) }
@@ -173,7 +196,13 @@ export function analyzeGameSummary(input: PostGameAnalysisInput, outcomes: Missi
 
 export function analyzeFinalOutcome(voting?: FinalVotingData): FinalGameOutcome | null {
   if (!voting?.liarPlayerId || !voting.votes.length) return null
-  return { trueLiarPlayerId: voting.liarPlayerId, finalVotes: voting.votes.filter((vote) => vote.targetPlayerId === voting.liarPlayerId).length, identifiedByPlayers: new Set(voting.votes.filter((vote) => vote.targetPlayerId === voting.liarPlayerId).map((vote) => vote.voterPlayerId)).size, totalVotes: voting.votes.length }
+  const eligibleVoters = voting.eligibleVoters?.length ?? voting.votes.length
+  const liarVotes = voting.votes.filter((vote) => vote.targetPlayerId === voting.liarPlayerId)
+  const votesForAccomplice = voting.accomplicePlayerId ? voting.votes.filter((vote) => vote.targetPlayerId === voting.accomplicePlayerId).length : 0
+  const votesForScapegoat = voting.scapegoatPlayerId ? voting.votes.filter((vote) => vote.targetPlayerId === voting.scapegoatPlayerId).length : 0
+  const confidenceDistribution = { LOW: 0, MEDIUM: 0, HIGH: 0, UNSPECIFIED: 0 } as Record<'LOW' | 'MEDIUM' | 'HIGH' | 'UNSPECIFIED', number>
+  voting.votes.forEach((vote) => { confidenceDistribution[vote.confidence ?? 'UNSPECIFIED'] += 1 })
+  return { trueLiarPlayerId: voting.liarPlayerId, finalVotes: liarVotes.length, identifiedByPlayers: new Set(liarVotes.map((vote) => vote.voterPlayerId)).size, totalVotes: voting.votes.length, eligibleVoters, votesCast: voting.votes.length, turnout: ratio(voting.votes.length, eligibleVoters), votesForAccomplice, votesForScapegoat, otherVotes: Math.max(0, voting.votes.length - liarVotes.length - votesForAccomplice - votesForScapegoat), correctIdentificationRate: ratio(liarVotes.length, eligibleVoters), confidenceDistribution }
 }
 
 export function analyzeTheoryDynamics(input: PostGameAnalysisInput): TheoryDynamicsAnalysis {
@@ -239,7 +268,8 @@ export function analyzeBrainPerformance(input: PostGameAnalysisInput): BrainPerf
   const regia = input.regiaProposals ?? []
   const outcomes = input.missionOutcomes ?? []
   const approvedStatuses = new Set(['APPROVED', 'EXECUTING', 'EXECUTED', 'EXECUTION_FAILED'])
-  return { decisionsGenerated: input.decisions?.length ?? 0, directorProposalsGenerated: input.directorProposals?.length ?? 0, regiaApproved: regia.filter((proposal) => approvedStatuses.has(proposal.status)).length, regiaRejected: regia.filter((proposal) => proposal.status === 'REJECTED').length, missionsExecuted: outcomes.filter((mission) => mission.activatedAt != null).length, deterministicFallbackCount: null, aiUsedCount: null, invalidProposalCount: null }
+  const persistedDecisions = input.decisionHistory?.filter((decision) => decision.decisionId !== '__EMPTY__')
+  return { decisionsGenerated: persistedDecisions?.length ?? input.decisions?.length ?? 0, directorProposalsGenerated: input.directorProposals?.length ?? 0, regiaApproved: regia.filter((proposal) => approvedStatuses.has(proposal.status)).length, regiaRejected: regia.filter((proposal) => proposal.status === 'REJECTED').length, missionsExecuted: outcomes.filter((mission) => mission.activatedAt != null).length, deterministicFallbackCount: null, aiUsedCount: null, invalidProposalCount: null }
 }
 
 export function analyzeDataQuality(input: PostGameAnalysisInput): PostGameDataQuality {
@@ -251,8 +281,9 @@ export function analyzeDataQuality(input: PostGameAnalysisInput): PostGameDataQu
   if (!input.trustGraph) missingSignals.push('TRUST_DATA_UNAVAILABLE')
   if (!input.suspicionGraph) missingSignals.push('SUSPICION_DATA_UNAVAILABLE')
   if (!input.finalVoting) missingSignals.push('MISSING_FINAL_VOTE')
+  if (!input.decisionHistory) missingSignals.push('MISSING_DECISION_HISTORY')
   if (missionCoverage !== null && missionCoverage < 1) missingSignals.push('LOW_MISSION_OUTCOME_COVERAGE')
-  return { completeEventTimeline: Boolean(input.eventStore && input.eventStore.events.length > 0 && input.eventStore.events.some((event) => event.type === 'PHASE_ENTERED')), trustDataAvailable: Boolean(input.trustGraph), suspicionDataAvailable: Boolean(input.suspicionGraph), votingDataAvailable: Boolean(input.finalVoting), missionOutcomeCoverage: missionCoverage, missingSignals }
+  return { completeEventTimeline: Boolean(input.eventStore && input.eventStore.events.length > 0 && input.eventStore.events.some((event) => event.type === 'PHASE_ENTERED')), trustDataAvailable: Boolean(input.trustGraph), suspicionDataAvailable: Boolean(input.suspicionGraph), votingDataAvailable: Boolean(input.finalVoting), decisionHistoryAvailable: Boolean(input.decisionHistory), missionOutcomeCoverage: missionCoverage, missingSignals }
 }
 
 export function analyzePostGame(input: PostGameAnalysisInput): PostGameAnalysis {
@@ -264,10 +295,10 @@ export function analyzePostGame(input: PostGameAnalysisInput): PostGameAnalysis 
   const warnings: PostGameAnalysisWarning[] = []
   if ((dataQuality.suspicionDataAvailable ? (input.metrics?.suspicionCoverage ?? 0) : 0) < 0.34) warnings.push('LOW_SUSPICION_COVERAGE')
   if ((dataQuality.trustDataAvailable ? (input.metrics?.trustCoverage ?? trustDynamics.coverage ?? 0) : 0) < 0.34) warnings.push('LOW_TRUST_COVERAGE')
-  dataQuality.missingSignals.forEach((signal) => { if (signal === 'INCOMPLETE_EVENT_HISTORY') warnings.push('INCOMPLETE_EVENT_HISTORY'); if (signal === 'MISSING_FINAL_VOTE') warnings.push('MISSING_FINAL_VOTE'); if (signal === 'LOW_MISSION_OUTCOME_COVERAGE') warnings.push('LOW_MISSION_OUTCOME_COVERAGE') })
+  dataQuality.missingSignals.forEach((signal) => { if (signal === 'INCOMPLETE_EVENT_HISTORY') warnings.push('INCOMPLETE_EVENT_HISTORY'); if (signal === 'MISSING_FINAL_VOTE') warnings.push('MISSING_FINAL_VOTE'); if (signal === 'MISSING_DECISION_HISTORY') warnings.push('MISSING_DECISION_HISTORY'); if (signal === 'LOW_MISSION_OUTCOME_COVERAGE') warnings.push('LOW_MISSION_OUTCOME_COVERAGE') })
   const interventions = analyzeInterventions(input)
   if (interventions.items.some((item) => !item.traceComplete)) warnings.push('INCOMPLETE_INTERVENTION_TRACE')
-  return { sessionId: input.sessionId, summary: analyzeGameSummary(input), finalOutcome, socialDynamics: { trust: trustDynamics, suspicionCoverage: input.metrics?.suspicionCoverage ?? null }, theoryDynamics, participation: analyzeParticipation(input), interventions, missionPerformance, brainPerformance: analyzeBrainPerformance(input), warnings: [...new Set(warnings)], dataQuality }
+  return { sessionId: input.sessionId, summary: analyzeGameSummary(input), finalOutcome, socialDynamics: { trust: trustDynamics, suspicionCoverage: input.metrics?.suspicionCoverage ?? null }, theoryDynamics, participation: analyzeParticipation(input), interventions, missionPerformance, brainPerformance: analyzeBrainPerformance(input), decisionHistory: [...(input.decisionHistory ?? [])].sort((a, b) => a.sequence - b.sequence), warnings: [...new Set(warnings)], dataQuality }
 }
 
 export type PostGameAnalysis = {
@@ -280,6 +311,7 @@ export type PostGameAnalysis = {
   interventions: InterventionAnalysis
   missionPerformance: MissionOutcomeMetrics
   brainPerformance: BrainPerformanceAnalysis
+  decisionHistory: PersistedBrainDecision[]
   warnings: PostGameAnalysisWarning[]
   dataQuality: PostGameDataQuality
 }
