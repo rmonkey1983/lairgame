@@ -40,6 +40,7 @@ export type PlayerRevealAggregates = Readonly<{
   confidenceDistribution: Readonly<Record<string, number>>
   theoryChanges: readonly Record<string, unknown>[]
 }>
+export type PlayerRevealKeyEvidence = Readonly<{ evidenceId: string; text: string }>
 
 function mapError(error: { message: string }): Result<never> {
   const safe: Record<string, { code: AppErrorCode; userMessage: string }> = {
@@ -68,4 +69,13 @@ export async function loadMySimplifiedRevealAggregates(gameCode: string): Promis
   const row = data?.[0]
   if (!row || row.status !== 'AVAILABLE') return ok(null)
   return ok({ voteDistribution: Array.isArray(row.vote_distribution) ? row.vote_distribution as unknown as PlayerRevealAggregates['voteDistribution'] : [], confidenceDistribution: row.confidence_distribution && typeof row.confidence_distribution === 'object' ? row.confidence_distribution as Record<string, number> : {}, theoryChanges: Array.isArray(row.theory_changes) ? row.theory_changes as unknown as readonly Record<string, unknown>[] : [] })
+}
+
+export async function loadMySimplifiedRevealKeyEvidence(gameCode: string): Promise<Result<PlayerRevealKeyEvidence[]>> {
+  if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
+  const { data, error } = await playerSupabaseClient.rpc('load_my_simplified_reveal_key_evidence', { game_code: gameCode })
+  if (error) { logger.warn('Player reveal key evidence failed', { cause: error }); return mapError(error) }
+  const row = data?.[0] as { status?: string; key_evidence?: unknown } | undefined
+  if (!row || row.status !== 'AVAILABLE' || !Array.isArray(row.key_evidence)) return ok([])
+  return ok(row.key_evidence.filter((item): item is PlayerRevealKeyEvidence => Boolean(item && typeof item === 'object' && typeof (item as { evidenceId?: unknown }).evidenceId === 'string' && typeof (item as { text?: unknown }).text === 'string')))
 }

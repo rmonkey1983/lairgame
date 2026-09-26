@@ -2066,6 +2066,13 @@ export type Database = {
           vote_distribution: Json
         }[]
       }
+      load_my_simplified_reveal_key_evidence: {
+        Args: { game_code: string }
+        Returns: {
+          key_evidence: Json
+          status: string
+        }[]
+      }
       load_staff_final_theory_v2_results: {
         Args: { game_code: string }
         Returns: {

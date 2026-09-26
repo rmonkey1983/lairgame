@@ -6,12 +6,10 @@ import { acknowledgeMyRole } from '../../domain/player/player.role'
 import { subscribeToPlayerGameState } from '../../domain/player/player.realtime'
 import { acknowledgeMyMission, getPlayerMissionInstruction, loadMyActiveMissions, type PlayerActiveMission } from '../../domain/player/player.missions'
 import { loadMyFinalVote, loadMyFinalVoteCandidates, submitMyFinalVote, type PlayerFinalVote, type PlayerFinalVoteCandidate } from '../../domain/player/player.final-vote'
-import { loadMyFinalTheoryV2, submitMyFinalTheoryV2, type PlayerFinalTheoryV2 } from '../../domain/player/player.final-theory-v2'
 import PlayerEvidencePanel from './PlayerEvidencePanel'
 import PlayerFinalVotePanel from './PlayerFinalVotePanel'
-import PlayerFinalTheoryPanel from './PlayerFinalTheoryPanel'
 import PlayerRevealPanel from './PlayerRevealPanel'
-import { loadMyFinalReveal, loadMySimplifiedRevealAggregates, type PlayerFinalReveal, type PlayerRevealAggregates } from '../../domain/player/player.reveal'
+import { loadMyFinalReveal, loadMySimplifiedRevealAggregates, loadMySimplifiedRevealKeyEvidence, type PlayerFinalReveal, type PlayerRevealAggregates, type PlayerRevealKeyEvidence } from '../../domain/player/player.reveal'
 import { getSimplifiedMissionLabel } from '../../domain/player/player.simplified-mission'
 import { loadMyTableTheory, loadMyTableTheoryCandidates, submitMyTableTheory, type TableTheoryCandidate, type TableTheoryConfidence, type TableTheoryEntry } from '../../domain/player/player.table-theory'
 import { loadMyPlayerFeedback, saveMyPlayerFeedback, type PlayerFeedback, type PlayerFeedbackInput } from '../../domain/player/player.feedback'
@@ -19,7 +17,7 @@ import PlayerTableTheoryPanel from './PlayerTableTheoryPanel'
 import PlayerFeedbackPanel from './PlayerFeedbackPanel'
 
 function PlayerTableFragment({ state }: { state: PlayerGameState }) {
-  const visiblePhases = new Set(['discovery', 'comparison', 'pressure', 'auction', 'deliberation', 'final_vote', 'reveal'])
+  const visiblePhases = new Set(['discovery', 'comparison', 'pressure', 'deliberation', 'final_vote', 'reveal'])
   if (!visiblePhases.has(state.narrative_phase) || !state.clue_title || !state.clue_body) return null
   return <section className="player-fragment" aria-labelledby="player-table-fragment-title">
     <p className="text-sm uppercase tracking-[0.16em] text-muted">Frammento del tavolo</p>
@@ -44,15 +42,11 @@ export default function PlayerShellPage() {
   const [finalVoteLoading, setFinalVoteLoading] = useState(false)
   const [finalVoteSubmitting, setFinalVoteSubmitting] = useState(false)
   const [finalVoteError, setFinalVoteError] = useState<string | null>(null)
-  const [finalTheory, setFinalTheory] = useState<PlayerFinalTheoryV2 | null>(null)
-  const [finalTheoryAvailable, setFinalTheoryAvailable] = useState(false)
-  const [selectedTheoryWho, setSelectedTheoryWho] = useState<string | null>(null)
-  const [selectedTheoryWhat, setSelectedTheoryWhat] = useState<string | null>(null)
-  const [selectedTheoryWhy, setSelectedTheoryWhy] = useState<string | null>(null)
-  const [finalTheorySubmitting, setFinalTheorySubmitting] = useState(false)
+  const [selectedFinalVoteConfidence, setSelectedFinalVoteConfidence] = useState<PlayerFinalVote['confidence']>(null)
   const [reveal, setReveal] = useState<PlayerFinalReveal | null>(null)
   const [revealError, setRevealError] = useState<string | null>(null)
   const [revealAggregates, setRevealAggregates] = useState<PlayerRevealAggregates | null>(null)
+  const [revealKeyEvidence, setRevealKeyEvidence] = useState<PlayerRevealKeyEvidence[]>([])
   const [tableTheoryEntries, setTableTheoryEntries] = useState<TableTheoryEntry[]>([])
   const [tableTheoryCandidates, setTableTheoryCandidates] = useState<TableTheoryCandidate[]>([])
   const [tableTheoryPlayer, setTableTheoryPlayer] = useState('')
@@ -74,14 +68,11 @@ export default function PlayerShellPage() {
     setFinalVote(null)
     setSelectedFinalVoteTarget(null)
     setFinalVoteError(null)
-    setFinalTheory(null)
-    setFinalTheoryAvailable(false)
-    setSelectedTheoryWho(null)
-    setSelectedTheoryWhat(null)
-    setSelectedTheoryWhy(null)
+    setSelectedFinalVoteConfidence(null)
     setReveal(null)
     setRevealError(null)
     setRevealAggregates(null)
+    setRevealKeyEvidence([])
     setTableTheoryEntries([])
     setTableTheoryCandidates([])
     setFeedback(null)
@@ -112,19 +103,13 @@ export default function PlayerShellPage() {
     if (!gameCode || state?.narrative_phase !== 'final_vote') return
     setFinalVoteLoading(true)
     setFinalVoteError(null)
-    void Promise.all([loadMyFinalVoteCandidates(gameCode), loadMyFinalVote(gameCode), loadMyFinalTheoryV2(gameCode)]).then(([candidatesResult, voteResult, theoryResult]) => {
+    void Promise.all([loadMyFinalVoteCandidates(gameCode), loadMyFinalVote(gameCode)]).then(([candidatesResult, voteResult]) => {
       if (!candidatesResult.ok) { setFinalVoteError(candidatesResult.error.userMessage); setFinalVoteLoading(false); return }
       if (!voteResult.ok) { setFinalVoteError(voteResult.error.userMessage); setFinalVoteLoading(false); return }
       setFinalVoteCandidates(candidatesResult.value)
       setFinalVote(voteResult.value)
       setSelectedFinalVoteTarget(voteResult.value?.target_player_id ?? null)
-      if (theoryResult.ok) {
-        setFinalTheory(theoryResult.value)
-        setFinalTheoryAvailable(theoryResult.value !== null)
-        setSelectedTheoryWho(theoryResult.value?.whoPlayerId ?? null)
-        setSelectedTheoryWhat(theoryResult.value?.whatChoiceId ?? null)
-        setSelectedTheoryWhy(theoryResult.value?.whyChoiceId ?? null)
-      }
+      setSelectedFinalVoteConfidence(voteResult.value?.confidence ?? null)
       setFinalVoteLoading(false)
     })
   }, [gameCode, state?.narrative_phase])
@@ -132,10 +117,11 @@ export default function PlayerShellPage() {
   const refetchReveal = useCallback(() => {
     if (!gameCode || (state?.narrative_phase !== 'reveal' && state?.lifecycle !== 'completed')) return
     setRevealError(null)
-    void Promise.all([loadMyFinalReveal(gameCode), loadMySimplifiedRevealAggregates(gameCode)]).then(([result, aggregateResult]) => {
+    void Promise.all([loadMyFinalReveal(gameCode), loadMySimplifiedRevealAggregates(gameCode), loadMySimplifiedRevealKeyEvidence(gameCode)]).then(([result, aggregateResult, keyEvidenceResult]) => {
       if (result.ok) setReveal(result.value)
       else setRevealError(result.error.userMessage)
       if (aggregateResult.ok) setRevealAggregates(aggregateResult.value)
+      if (keyEvidenceResult.ok) setRevealKeyEvidence(keyEvidenceResult.value)
     })
   }, [gameCode, state?.lifecycle, state?.narrative_phase])
 
@@ -190,22 +176,15 @@ export default function PlayerShellPage() {
   }
 
   async function handleFinalVoteSubmit() {
-    if (finalTheoryAvailable) {
-      if (!gameCode || !selectedTheoryWho || !selectedTheoryWhat || !selectedTheoryWhy || finalTheorySubmitting || finalTheory?.locked) return
-      setFinalTheorySubmitting(true)
-      setFinalVoteError(null)
-      const result = await submitMyFinalTheoryV2(gameCode, selectedTheoryWho, selectedTheoryWhat, selectedTheoryWhy)
-      if (result.ok) {
-        setFinalTheory({ ...result.value, whoChoices: finalTheory?.whoChoices ?? [], whatChoices: finalTheory?.whatChoices ?? [], whyChoices: finalTheory?.whyChoices ?? [] })
-      } else setFinalVoteError(result.error.userMessage)
-      setFinalTheorySubmitting(false)
-      return
-    }
-    if (!gameCode || !selectedFinalVoteTarget || finalVoteSubmitting || finalVote) return
+    if (!gameCode || !selectedFinalVoteTarget || !selectedFinalVoteConfidence || finalVoteSubmitting) return
+    if (finalVote && finalVote.target_player_id === selectedFinalVoteTarget && finalVote.confidence === selectedFinalVoteConfidence) return
     setFinalVoteSubmitting(true)
     setFinalVoteError(null)
-    const result = await submitMyFinalVote(gameCode, selectedFinalVoteTarget)
-    if (result.ok) setFinalVote(result.value)
+    const result = await submitMyFinalVote(gameCode, selectedFinalVoteTarget, selectedFinalVoteConfidence)
+    if (result.ok) {
+      setFinalVote(result.value)
+      setSelectedFinalVoteConfidence(result.value.confidence)
+    }
     else setFinalVoteError(result.error.userMessage)
     setFinalVoteSubmitting(false)
   }
@@ -282,8 +261,8 @@ export default function PlayerShellPage() {
 
   function renderContent() {
     if (!state) return null
-    if (state.narrative_phase === 'final_vote') return <>{finalTheoryAvailable ? <PlayerFinalTheoryPanel candidates={finalVoteCandidates} theory={finalTheory} selectedWho={selectedTheoryWho} selectedWhat={selectedTheoryWhat} selectedWhy={selectedTheoryWhy} loading={finalVoteLoading} submitting={finalTheorySubmitting} error={finalVoteError} onWho={setSelectedTheoryWho} onWhat={setSelectedTheoryWhat} onWhy={setSelectedTheoryWhy} onSubmit={() => void handleFinalVoteSubmit()} /> : <PlayerFinalVotePanel candidates={finalVoteCandidates} selectedTargetId={selectedFinalVoteTarget} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError} onSelect={setSelectedFinalVoteTarget} onSubmit={() => void handleFinalVoteSubmit()} />}<PlayerTableFragment state={state} /></>
-    if (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') return <>{reveal ? <PlayerRevealPanel reveal={reveal} aggregates={revealAggregates} /> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><p className="player-overline">Rivelazione</p><h2 id="waiting-title" className="text-3xl font-semibold text-primary">La rivelazione è in preparazione</h2><p className="mt-4 leading-7 text-text">{revealError ?? 'Attendi il risultato autorevole della partita.'}</p></section>}<PlayerFeedbackPanel key={feedback?.updatedAt ?? 'new'} existing={feedback} submitting={feedbackSubmitting} error={feedbackError} onSubmit={(input) => void handleFeedbackSubmit(input)} /><PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'final_vote') return <><PlayerFinalVotePanel candidates={finalVoteCandidates} selectedTargetId={selectedFinalVoteTarget} confidence={selectedFinalVoteConfidence} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError} onSelect={setSelectedFinalVoteTarget} onConfidence={setSelectedFinalVoteConfidence} onSubmit={() => void handleFinalVoteSubmit()} /><PlayerTableFragment state={state} /></>
+    if (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') return <>{reveal ? <PlayerRevealPanel reveal={reveal} aggregates={revealAggregates} keyEvidence={revealKeyEvidence} /> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><p className="player-overline">Rivelazione</p><h2 id="waiting-title" className="text-3xl font-semibold text-primary">La rivelazione è in preparazione</h2><p className="mt-4 leading-7 text-text">{revealError ?? 'Attendi il risultato autorevole della partita.'}</p></section>}<PlayerFeedbackPanel key={feedback?.updatedAt ?? 'new'} existing={feedback} submitting={feedbackSubmitting} error={feedbackError} onSubmit={(input) => void handleFeedbackSubmit(input)} /><PlayerTableFragment state={state} /></>
     if (state.narrative_phase === 'deliberation') return <><section className="player-waiting-moment" aria-labelledby="waiting-title"><p className="player-overline">Il prossimo momento</p><h2 id="waiting-title" className="text-3xl font-semibold text-primary">Segui la Regia</h2><p className="mt-4 leading-7 text-text">La prossima istruzione arriverà dalla Regia.</p></section><PlayerTableFragment state={state} /></>
     if (state.narrative_phase === 'briefing') return <section className="player-primary-moment" aria-labelledby="briefing-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="briefing-title" className="mt-3 text-3xl font-semibold text-primary">{state.briefing_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.briefing_body}</p></section>
     if (state.narrative_phase === 'discovery') return <><section className="player-primary-moment" aria-labelledby="discovery-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="discovery-title" className="mt-3 text-3xl font-semibold text-primary">{state.discovery_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.discovery_body}</p></section><PlayerTableFragment state={state} /></>

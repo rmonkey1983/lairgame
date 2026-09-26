@@ -1,6 +1,6 @@
-import type { PlayerFinalReveal, PlayerRevealAggregates } from '../../domain/player/player.reveal'
+import type { PlayerFinalReveal, PlayerRevealAggregates, PlayerRevealKeyEvidence } from '../../domain/player/player.reveal'
 
-export default function PlayerRevealPanel({ reveal, aggregates }: { reveal: PlayerFinalReveal; aggregates?: PlayerRevealAggregates | null }) {
+export default function PlayerRevealPanel({ reveal, aggregates, keyEvidence = [] }: { reveal: PlayerFinalReveal; aggregates?: PlayerRevealAggregates | null; keyEvidence?: readonly PlayerRevealKeyEvidence[] }) {
   if (reveal.source_kind === 'BBL_SCENARIO') {
     const mark = (value: boolean | null | undefined) => value === true ? '✓' : '✕'
     return <section className="player-primary-moment" aria-labelledby="reveal-title">
@@ -21,7 +21,7 @@ export default function PlayerRevealPanel({ reveal, aggregates }: { reveal: Play
           <li>Capro Espiatorio: {reveal.scapegoat_display_name}</li>
         </ul>
         {reveal.scapegoat_explanation && <p className="mt-4 leading-7 text-text">{reveal.scapegoat_explanation}</p>}
-      </section>{aggregates && <RevealAggregatePanel aggregates={aggregates} />}
+      </section>{aggregates && <RevealAggregatePanel aggregates={aggregates} />}{keyEvidence.length > 0 && <KeyEvidencePanel evidence={keyEvidence} />}
       <section className="mt-8 border-t border-border pt-5" aria-labelledby="reveal-theory-title">
         <p className="text-sm uppercase tracking-[0.16em] text-muted">La tua teoria</p>
         <h3 id="reveal-theory-title" className="mt-2 text-2xl font-semibold text-primary">{reveal.theory_submitted ? 'Il tuo risultato' : 'Non hai inviato una teoria finale.'}</h3>
@@ -57,10 +57,14 @@ export default function PlayerRevealPanel({ reveal, aggregates }: { reveal: Play
         <section aria-labelledby="reveal-accomplice-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il complice</p><h3 id="reveal-accomplice-title" className="mt-2 text-xl font-semibold text-primary">{reveal.accomplice_display_name}</h3></section>
         <section aria-labelledby="reveal-scapegoat-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il capro espiatorio</p><h3 id="reveal-scapegoat-title" className="mt-2 text-xl font-semibold text-primary">{reveal.scapegoat_display_name}</h3></section>
       </div>
-    </div>{aggregates && <RevealAggregatePanel aggregates={aggregates} />}
+    </div>{aggregates && <RevealAggregatePanel aggregates={aggregates} />}{keyEvidence.length > 0 && <KeyEvidencePanel evidence={keyEvidence} />}
   </section>
 }
 
+function KeyEvidencePanel({ evidence }: { evidence: readonly PlayerRevealKeyEvidence[] }) {
+  return <section className="mt-8 border-t border-border pt-5" aria-labelledby="reveal-key-evidence-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Gli indizi decisivi che hai ricevuto</p><h3 id="reveal-key-evidence-title" className="mt-2 text-2xl font-semibold text-primary">Indizi chiave</h3><ul className="mt-4 grid gap-3 text-text">{evidence.map((item) => <li key={item.evidenceId}>{item.text}</li>)}</ul></section>
+}
+
 function RevealAggregatePanel({ aggregates }: { aggregates: PlayerRevealAggregates }) {
-  return <section className="mt-8 border-t border-border pt-5" aria-labelledby="reveal-aggregate-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il tavolo dopo il voto</p><h3 id="reveal-aggregate-title" className="mt-2 text-2xl font-semibold text-primary">Distribuzione delle teorie</h3><ul className="mt-4 grid gap-2 text-text">{aggregates.voteDistribution.map((vote) => <li key={vote.playerId}>{vote.displayName}: {vote.votes} voti</li>)}</ul>{aggregates.theoryChanges.length > 0 && <p className="mt-4 text-sm text-muted">Sono cambiate {aggregates.theoryChanges.length} teorie del tavolo prima della rivelazione.</p>}</section>
+  return <section className="mt-8 border-t border-border pt-5" aria-labelledby="reveal-aggregate-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Il tavolo dopo il voto</p><h3 id="reveal-aggregate-title" className="mt-2 text-2xl font-semibold text-primary">Distribuzione delle teorie</h3><ul className="mt-4 grid gap-2 text-text">{aggregates.voteDistribution.map((vote) => <li key={vote.playerId}>{vote.displayName}: {vote.votes} voti</li>)}</ul><div className="mt-5"><p className="text-sm font-semibold text-primary">Quanto era sicuro il tavolo?</p><ul className="mt-2 grid gap-1 text-sm text-text"><li>Poco sicuro: {aggregates.confidenceDistribution.LOW ?? 0}</li><li>Abbastanza sicuro: {aggregates.confidenceDistribution.MEDIUM ?? 0}</li><li>Molto sicuro: {aggregates.confidenceDistribution.HIGH ?? 0}</li></ul></div>{aggregates.theoryChanges.length > 0 && <div className="mt-5"><p className="text-sm font-semibold text-primary">Cambio di teoria</p><ul className="mt-2 grid gap-2 text-sm text-text">{aggregates.theoryChanges.map((change, index) => <li key={`${String(change.tableNumber ?? index)}-${String(change.checkpoint ?? index)}`}>Il tavolo {String(change.tableNumber ?? '')} è passato da {String(change.initialPlayerName ?? 'un sospetto')} a {String(change.finalPlayerName ?? 'un altro sospetto')}.</li>)}</ul></div>}</section>
 }
