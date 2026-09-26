@@ -29,6 +29,14 @@ export type ScenarioEvidenceContentKey =
   | 'ADVANTAGE_OBTAINED'
   | 'ADVANTAGE_CONCEALED'
   | 'SAME_UNAUTHORIZED_ACCESS'
+  | 'S02_INFORMATION_ENVELOPE_WINDOW'
+  | 'S02_INFORMATION_LUCA_ABSENCE'
+  | 'S02_INFORMATION_BARISTA_TAPE'
+  | 'S02_INFORMATION_DAVIDE_TAPE'
+  | 'S02_DOUBT_PRIOR_KNOWLEDGE'
+  | 'S02_INFORMATION_ORGANIZER_MESSAGE'
+  | 'S02_PROMPT_TIMELINE'
+  | 'S02_DOUBT_MOTIVE'
 
 export type ScenarioPlayerEvidenceSemantic = Readonly<{
   semanticEvidenceId: string
@@ -72,7 +80,7 @@ export type ScenarioEvidenceDistributionReadiness = Readonly<{
   scapegoatAmbiguityAudienceCount: number
   noSingleAudienceOwnsCompleteSolution: true
   requiresCrossAudienceInteraction: true
-  audienceCount: 5
+  audienceCount: number
 }>
 
 export type ScenarioPlayerEvidenceBlueprint = Readonly<{
@@ -163,6 +171,14 @@ const canonicalText: Readonly<Record<ScenarioEvidenceContentKey, string>> = Obje
   ADVANTAGE_OBTAINED: 'Il contenuto riservato ha permesso a qualcuno di conoscere in anticipo l’ordine di apertura del Round 1.',
   ADVANTAGE_CONCEALED: 'Dopo l’accesso, la busta è stata riportata allo stato atteso, conservando l’informazione ottenuta.',
   SAME_UNAUTHORIZED_ACCESS: 'L’apertura anticipata della busta e l’accesso al suo contenuto fanno capo alla stessa azione non autorizzata.',
+  S02_INFORMATION_ENVELOPE_WINDOW: 'La busta è rimasta fuori dalla vista tra le 20:16 e le 20:21.',
+  S02_INFORMATION_LUCA_ABSENCE: 'Luca si è allontanato dal tavolo circa alle 20:16 ed è tornato pochi minuti dopo.',
+  S02_INFORMATION_BARISTA_TAPE: 'Il barista ricorda di aver dato un piccolo pezzo di nastro adesivo a un ospite quella sera.',
+  S02_INFORMATION_DAVIDE_TAPE: 'Davide ha chiesto del nastro, ma lo ha usato davanti ad altre persone per riparare qualcosa circa alle 20:11.',
+  S02_DOUBT_PRIOR_KNOWLEDGE: 'Qualcuno sapeva dell’esistenza della busta prima che venisse mostrata agli altri ospiti.',
+  S02_INFORMATION_ORGANIZER_MESSAGE: 'L’organizzatore aveva scritto prima della cena a una persona presente: “Se serve, sai già cosa fare.”',
+  S02_PROMPT_TIMELINE: 'Scopri dove si trovavano Luca, Davide e Sara durante i cinque minuti in cui la busta non era visibile.',
+  S02_DOUBT_MOTIVE: 'L’azione sulla busta potrebbe non essere stata motivata dalla curiosità.',
 })
 
 const keyClaims: Readonly<Record<ScenarioEvidenceContentKey, ScenarioInvestigationClaim>> = Object.freeze({
@@ -176,6 +192,14 @@ const keyClaims: Readonly<Record<ScenarioEvidenceContentKey, ScenarioInvestigati
   ADVANTAGE_OBTAINED: 'LIAR_POSSESSED_ADVANTAGE',
   ADVANTAGE_CONCEALED: 'ADVANTAGE_SUPPORTS_CONCEALMENT',
   SAME_UNAUTHORIZED_ACCESS: 'LIAR_IS_SECRET_ACTOR',
+  S02_INFORMATION_ENVELOPE_WINDOW: 'RESERVED_MATERIAL_EXISTS',
+  S02_INFORMATION_LUCA_ABSENCE: 'UNAUTHORIZED_SECRET_ACCESS',
+  S02_INFORMATION_BARISTA_TAPE: 'AUTHORIZED_MATERIAL_INTERACTION',
+  S02_INFORMATION_DAVIDE_TAPE: 'AUTHORIZED_MATERIAL_INTERACTION',
+  S02_DOUBT_PRIOR_KNOWLEDGE: 'INFORMATION_ADVANTAGE_EXISTS',
+  S02_INFORMATION_ORGANIZER_MESSAGE: 'LIAR_POSSESSED_ADVANTAGE',
+  S02_PROMPT_TIMELINE: 'ACCESS_AUTHORITY_DISTINCTION',
+  S02_DOUBT_MOTIVE: 'ADVANTAGE_SUPPORTS_CONCEALMENT',
 })
 
 const unsafePlayerText = /(?:\b(?:CORE|DECOY|SHARED|HARD|SOFT|NOISE|LIAR|ACCOMPLICE|SCAPEGOAT|INVESTIGATOR|Brain|database|fingerprint|sourceKind|ScenarioFact|ScenarioInvestigation|testimony|testimonianza|metadata)\b|playerId|gameId|truth|package|FragmentGraph|ControlledLie|decisiveDimension)/i
@@ -259,9 +283,10 @@ function validateDistribution(
   const scapegoatRefs = unique(entries.filter((entry) => entry.sourceScenarioFactRefs.some(({ factId }) => ['F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION', 'F09_SCAPEGOAT_ACTION_IS_NOT_SECRET', 'F10_ACCESS_IS_DISTINGUISHABLE'].includes(factId))).map(audienceFor).filter((value): value is string => Boolean(value)))
   const ownsCompletePath = graph.paths.some((path) => audienceRefs.some((audienceRef) => path.informationUnitIds.every((unitId) => entries.filter((entry) => audienceFor(entry) === audienceRef).some((entry) => entry.sourceInformationUnitId === unitId))))
   const ownsCompleteScapegoatChain = audienceRefs.some((audienceRef) => ['F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION', 'F09_SCAPEGOAT_ACTION_IS_NOT_SECRET', 'F10_ACCESS_IS_DISTINGUISHABLE'].every((factId) => entries.some((entry) => audienceFor(entry) === audienceRef && entry.sourceScenarioFactRefs.some((ref) => ref.factId === factId))))
+  const expectedAudienceCount = graph.source.templateId === 'S02' ? 2 : 5
   if (!allAssigned || distributionPlan.completeSolutionOwnedBySingleAudience || !distributionPlan.requiresCrossAudienceInteraction || !distributionPlan.decisiveInformationDistributed
-    || audienceRefs.length !== 5 || pathA.length === 0 || pathB.length === 0 || pathADecisiveAudiences.length < 2 || pathBDecisiveAudiences.length < 2 || decisiveRefs.length < 2 || scapegoatRefs.length < 2 || ownsCompletePath || ownsCompleteScapegoatChain) return { valid: false }
-  return { valid: true, readiness: { valid: true, audienceRefs, pathARepresented: true, pathBRepresented: true, decisiveInformationSplit: true, scapegoatAmbiguityAudienceCount: scapegoatRefs.length, noSingleAudienceOwnsCompleteSolution: true, requiresCrossAudienceInteraction: true, audienceCount: 5 } }
+    || audienceRefs.length !== expectedAudienceCount || pathA.length === 0 || pathB.length === 0 || pathADecisiveAudiences.length < 2 || pathBDecisiveAudiences.length < 2 || decisiveRefs.length < 2 || scapegoatRefs.length < 2 || ownsCompletePath || ownsCompleteScapegoatChain) return { valid: false }
+  return { valid: true, readiness: { valid: true, audienceRefs, pathARepresented: true, pathBRepresented: true, decisiveInformationSplit: true, scapegoatAmbiguityAudienceCount: scapegoatRefs.length, noSingleAudienceOwnsCompleteSolution: true, requiresCrossAudienceInteraction: true, audienceCount: expectedAudienceCount } }
 }
 
 function cumulativeExposure(graph: ScenarioInvestigationGraph, entries: readonly ScenarioPlayerEvidenceEntry[]): readonly ScenarioEvidenceCumulativeExposure[] {
@@ -360,6 +385,20 @@ export function createS01ScenarioPlayerEvidenceBlueprint(graph: ScenarioInvestig
     }
     return [{ sourceInformationUnitId: unit.unitId, contentKey: mapping[unit.unitId] ?? 'RESERVED_MATERIAL_EXISTS', distributionAudienceRef: audienceByUnit[unit.unitId], pathMembership: pathMembershipFor(graph, unit.unitId) }]
   })
+  return createScenarioPlayerEvidenceBlueprint({ graph, releasePlan, distributionPlan, projections })
+}
+
+export function createTest02ScenarioPlayerEvidenceBlueprint(graph: ScenarioInvestigationGraph, releasePlan: ScenarioReleasePlan, distributionPlan: ScenarioDistributionPlan): ScenarioPlayerEvidenceBlueprintResult {
+  const projections: readonly ScenarioPlayerEvidenceProjection[] = [
+    { sourceInformationUnitId: 's02-a-window', contentKey: 'S02_INFORMATION_ENVELOPE_WINDOW', distributionAudienceRef: 'SCENARIO_TABLE_1', pathMembership: pathMembershipFor(graph, 's02-a-window') },
+    { sourceInformationUnitId: 's02-a-luca-absence', contentKey: 'S02_INFORMATION_LUCA_ABSENCE', distributionAudienceRef: 'SCENARIO_TABLE_2', pathMembership: pathMembershipFor(graph, 's02-a-luca-absence') },
+    { sourceInformationUnitId: 's02-a-davide-repair', contentKey: 'S02_INFORMATION_BARISTA_TAPE', distributionAudienceRef: 'SCENARIO_TABLE_1', pathMembership: pathMembershipFor(graph, 's02-a-davide-repair') },
+    { sourceInformationUnitId: 's02-a-davide-repair', contentKey: 'S02_INFORMATION_DAVIDE_TAPE', sourceScenarioFactRefs: [{ type: 'SCENARIO_FACT', factId: 'F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION' }], distributionAudienceRef: 'SCENARIO_TABLE_2', decisive: false, pathMembership: pathMembershipFor(graph, 's02-a-davide-repair') },
+    { sourceInformationUnitId: 's02-b-prior-knowledge', contentKey: 'S02_DOUBT_PRIOR_KNOWLEDGE', distributionAudienceRef: 'SCENARIO_TABLE_1', pathMembership: pathMembershipFor(graph, 's02-b-prior-knowledge') },
+    { sourceInformationUnitId: 's02-b-organizer-message', contentKey: 'S02_INFORMATION_ORGANIZER_MESSAGE', distributionAudienceRef: 'SCENARIO_TABLE_2', pathMembership: pathMembershipFor(graph, 's02-b-organizer-message') },
+    { sourceInformationUnitId: 's02-a-access-distinction', contentKey: 'S02_PROMPT_TIMELINE', sourceScenarioFactRefs: [{ type: 'SCENARIO_FACT', factId: 'F10_ACCESS_IS_DISTINGUISHABLE' }], distributionAudienceRef: 'SCENARIO_TABLE_2', pathMembership: pathMembershipFor(graph, 's02-a-access-distinction') },
+    { sourceInformationUnitId: 's02-b-reseal', contentKey: 'S02_DOUBT_MOTIVE', distributionAudienceRef: 'SCENARIO_TABLE_1', pathMembership: pathMembershipFor(graph, 's02-b-reseal') },
+  ]
   return createScenarioPlayerEvidenceBlueprint({ graph, releasePlan, distributionPlan, projections })
 }
 

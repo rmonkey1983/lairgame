@@ -95,6 +95,7 @@ export type ScenarioMissionDefinition = Omit<ScenarioMissionBlueprintEntry, 'sem
 const phases: readonly ScenarioMissionPhase[] = ['DISCOVERY', 'COMPARISON', 'PRESSURE', 'DELIBERATION']
 const roles: readonly ScenarioRole[] = ['LIAR', 'ACCOMPLICE', 'SCAPEGOAT', 'INVESTIGATOR']
 const tables = Object.freeze(['SCENARIO_TABLE_1', 'SCENARIO_TABLE_2', 'SCENARIO_TABLE_3', 'SCENARIO_TABLE_4', 'SCENARIO_TABLE_5'])
+const tablesForScenario = (templateId: string): readonly string[] => templateId === 'S02' ? tables.slice(0, 2) : tables
 const dimensions: readonly ReconstructionDimension[] = ['WHO', 'WHAT', 'WHY']
 const missionTypes: readonly MissionType[] = ['OBSERVE_PLAYER', 'VERIFY_STATEMENT', 'GAIN_TRUST', 'SHARE_INFORMATION', 'QUESTION_PLAYER', 'PROTECT_PLAYER', 'INFLUENCE_PLAYER', 'FORM_ALLIANCE', 'CHANGE_THEORY']
 const categories: readonly MissionCategory[] = ['OBSERVATION', 'TRUST', 'INFORMATION', 'INFLUENCE', 'ALLIANCE', 'THEORY']
@@ -179,6 +180,7 @@ const s01Definitions: readonly ScenarioMissionDefinition[] = Object.freeze([
 
 function validateDefinition(definition: ScenarioMissionDefinition, graph: ScenarioInvestigationGraph, evidence: ScenarioPlayerEvidenceBlueprint): ScenarioMissionBlueprintViolation[] {
   const violations: ScenarioMissionBlueprintViolation[] = []
+  const supportedTables = tablesForScenario(graph.source.templateId)
   if (!missionTypes.includes(definition.missionType)) violations.push('INVALID_MISSION_TYPE')
   if (!categories.includes(definition.category)) violations.push('INVALID_CATEGORY')
   if (definition.eligibleRoles.length < 2 || definition.eligibleRoles.some((role) => !roles.includes(role)) || new Set(definition.eligibleRoles).size !== definition.eligibleRoles.length) violations.push('INVALID_ROLE_POOL')
@@ -190,7 +192,7 @@ function validateDefinition(definition: ScenarioMissionDefinition, graph: Scenar
   if (forcedFalse.test(definition.text)) violations.push('FORCED_FALSE_STATEMENT')
   if (roleLeak.test(definition.text) || /role|ruolo|playerId|gameId|fact|evidence|scenario|fingerprint/i.test(definition.text)) violations.push('ROLE_DISCLOSURE')
   if (directSolution.test(definition.text)) violations.push('DIRECT_SOLUTION')
-  if (!definition.supportedTableRefs.every((table) => tables.includes(table)) || definition.supportedTableRefs.length !== tables.length) violations.push('INSUFFICIENT_TABLE_COVERAGE')
+  if (!definition.supportedTableRefs.every((table) => supportedTables.includes(table)) || definition.supportedTableRefs.length !== supportedTables.length) violations.push('INSUFFICIENT_TABLE_COVERAGE')
   const units = new Map(graph.units.map((unit) => [unit.unitId, unit]))
   const entries = evidence.entries.filter((entry) => definition.relatedInformationUnitIds.includes(entry.sourceInformationUnitId))
   if (definition.relatedInformationUnitIds.some((unitId) => !units.has(unitId))) violations.push('INVALID_INFORMATION_UNIT')
@@ -236,7 +238,7 @@ export function createScenarioMissionBlueprint(input: ScenarioMissionBlueprintIn
   const base: Omit<ScenarioMissionBlueprint, 'fingerprint'> = {
     schemaVersion: SCENARIO_MISSION_BLUEPRINT_SCHEMA, gameId: input.graph.gameId, scenarioCandidateFingerprint: input.candidate.scenarioFingerprint,
     graphFingerprint: input.graph.fingerprint, evidenceBlueprintFingerprint: input.evidenceBlueprint.fingerprint, contentVersion: SCENARIO_MISSION_PRESENTATION_VERSION,
-    entries, supportedTableRefs: tables, pathCoverage: { pathA: true, pathB: true, shared: true }, crossTableInteractionRequired: true,
+    entries, supportedTableRefs: tablesForScenario(input.graph.source.templateId), pathCoverage: { pathA: true, pathB: true, shared: true }, crossTableInteractionRequired: true,
     completionOwner: 'STAFF_CONFIRMED', immutable: true,
   }
   return Object.freeze({ valid: true, blueprint: freeze({ ...base, fingerprint: scenarioMissionBlueprintFingerprint(base) }) })

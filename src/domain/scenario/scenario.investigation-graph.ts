@@ -193,7 +193,7 @@ function validatesDerivation(derivation: ScenarioGraphDerivation, units: Map<str
   if (new Set(derivation.supportedDimensions).size !== derivation.supportedDimensions.length || derivation.supportedDimensions.some((dimension) => !dimensions.includes(dimension))) return false
   if (!['RESERVED_MATERIAL_EXISTS', 'AUTHORIZED_MATERIAL_INTERACTION', 'UNAUTHORIZED_SECRET_ACCESS', 'ACCESS_AUTHORITY_DISTINCTION', 'INFORMATION_ADVANTAGE_EXISTS', 'LIAR_POSSESSED_ADVANTAGE', 'ADVANTAGE_SUPPORTS_CONCEALMENT', 'LIAR_IS_SECRET_ACTOR'].includes(derivation.claim)) return false
   if (derivation.type === 'AUTHORIZATION_COMPARISON' && !derivation.sourceFactRefs.some((source) => source.factId === 'F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION' || source.factId === 'F10_ACCESS_IS_DISTINGUISHABLE')) return false
-  if (derivation.type === 'ADVANTAGE_LINK' && !derivation.sourceFactRefs.some((source) => ['F05_EARLY_GAME_INFORMATION_DEFINED', 'F06_LIAR_OBTAINS_ADVANTAGE'].includes(source.factId))) return false
+  if (derivation.type === 'ADVANTAGE_LINK' && !derivation.sourceFactRefs.some((source) => ['F05_EARLY_GAME_INFORMATION_DEFINED', 'F06_LIAR_OBTAINS_ADVANTAGE', 'F05_ORGANIZER_MESSAGE_EXISTS', 'F06_LIAR_RECEIVES_INSTRUCTION'].includes(source.factId))) return false
   if (derivation.type === 'ACTOR_ATTRIBUTION' && !derivation.sourceFactRefs.some((source) => ['F03_LIAR_OPENS_EARLY', 'F04_LIAR_READS_CONTENT', 'F06_LIAR_OBTAINS_ADVANTAGE'].includes(source.factId))) return false
   return true
 }
@@ -329,6 +329,31 @@ export function createS01ScenarioInvestigationGraph(candidate: ScenarioAuthority
   const paths: readonly ScenarioInvestigationPath[] = [
     { pathId: 's01-path-access-authorization', label: 'ACCESS_AUTHORIZATION', informationUnitIds: ['s01-a-context', 's01-a-authorized-scapegoat', 's01-a-unauthorized-open', 's01-a-access-distinction', 's01-a-concealment'], derivationIds: ['s01-d-authority-comparison', 's01-d-liar-attribution', 's01-d-access-motive'], supports: ['WHO', 'WHAT', 'WHY'], decisiveUnitIds: ['s01-a-unauthorized-open', 's01-a-access-distinction', 's01-a-concealment'], independenceGroup: 'ACCESS_AUTHORIZATION', completeReconstructionReachable: true },
     { pathId: 's01-path-information-advantage', label: 'INFORMATION_ADVANTAGE', informationUnitIds: ['s01-b-advantage-exists', 's01-b-advantage-obtained', 's01-b-concealment', 's01-b-actor'], derivationIds: ['s01-d-advantage-link', 's01-d-concealment'], supports: ['WHO', 'WHAT', 'WHY'], decisiveUnitIds: ['s01-b-advantage-obtained', 's01-b-concealment', 's01-b-actor'], independenceGroup: 'INFORMATION_ADVANTAGE', completeReconstructionReachable: true },
+  ]
+  return createScenarioInvestigationGraph({ candidate, target: { targetKind: SCENARIO_SECRET_RECONSTRUCTION_TARGET, dimensions }, units, derivations, paths })
+}
+
+/** TEST02 uses the same graph contract with scenario-specific facts and release semantics. */
+export function createTest02ScenarioInvestigationGraph(candidate: ScenarioAuthorityCandidate): ScenarioInvestigationGraphResult {
+  const units: readonly UnitInput[] = [
+    unit('s02-a-window', 'RESERVED_MATERIAL_EXISTS', ['F01_RESERVED_ENVELOPE_EXISTS', 'F02_ENVELOPE_NOT_VISIBLE_WINDOW'], 'SOFT', ['WHAT'], true, 'DISCOVERY'),
+    unit('s02-a-luca-absence', 'UNAUTHORIZED_SECRET_ACCESS', ['F02_ENVELOPE_NOT_VISIBLE_WINDOW', 'F03_LIAR_OPENS_EARLY'], 'HARD', ['WHAT'], true, 'COMPARISON'),
+    unit('s02-a-davide-repair', 'AUTHORIZED_MATERIAL_INTERACTION', ['F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION', 'F09_SCAPEGOAT_ACTION_IS_NOT_SECRET'], 'NOISE', ['WHO', 'WHAT'], false, 'DISCOVERY'),
+    unit('s02-a-access-distinction', 'ACCESS_AUTHORITY_DISTINCTION', ['F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION', 'F09_SCAPEGOAT_ACTION_IS_NOT_SECRET', 'F10_ACCESS_IS_DISTINGUISHABLE'], 'HARD', ['WHO', 'WHAT'], true, 'DELIBERATION', 'DELIBERATION'),
+    unit('s02-b-prior-knowledge', 'INFORMATION_ADVANTAGE_EXISTS', ['F05_ORGANIZER_MESSAGE_EXISTS'], 'SOFT', ['WHY'], false, 'PRESSURE'),
+    unit('s02-b-organizer-message', 'LIAR_POSSESSED_ADVANTAGE', ['F04_LIAR_PRIOR_ORGANIZER_CONTACT', 'F06_LIAR_RECEIVES_INSTRUCTION'], 'HARD', ['WHO', 'WHY'], true, 'PRESSURE'),
+    unit('s02-b-reseal', 'ADVANTAGE_SUPPORTS_CONCEALMENT', ['F03_LIAR_OPENS_EARLY', 'F05_ORGANIZER_MESSAGE_EXISTS', 'F07_ENVELOPE_RESEALED'], 'HARD', ['WHY'], true, 'DELIBERATION', 'DELIBERATION'),
+  ]
+  const derivations: readonly ScenarioGraphDerivation[] = [
+    { derivationId: 's02-d-authority-comparison', type: 'AUTHORIZATION_COMPARISON', sourceUnitIds: ['s02-a-davide-repair', 's02-a-luca-absence'], sourceFactRefs: [ref('F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION'), ref('F09_SCAPEGOAT_ACTION_IS_NOT_SECRET'), ref('F10_ACCESS_IS_DISTINGUISHABLE')], supportedDimensions: ['WHO', 'WHAT'], claim: 'ACCESS_AUTHORITY_DISTINCTION' },
+    { derivationId: 's02-d-luca-attribution', type: 'ACTOR_ATTRIBUTION', sourceUnitIds: ['s02-a-luca-absence', 's02-a-access-distinction'], sourceFactRefs: [ref('F03_LIAR_OPENS_EARLY'), ref('F10_ACCESS_IS_DISTINGUISHABLE')], supportedDimensions: ['WHO', 'WHAT'], claim: 'LIAR_IS_SECRET_ACTOR' },
+    { derivationId: 's02-d-motive', type: 'ADVANTAGE_LINK', sourceUnitIds: ['s02-a-luca-absence', 's02-b-reseal'], sourceFactRefs: [ref('F03_LIAR_OPENS_EARLY'), ref('F05_ORGANIZER_MESSAGE_EXISTS'), ref('F07_ENVELOPE_RESEALED')], supportedDimensions: ['WHY'], claim: 'ADVANTAGE_SUPPORTS_CONCEALMENT' },
+    { derivationId: 's02-d-message-link', type: 'ADVANTAGE_LINK', sourceUnitIds: ['s02-b-prior-knowledge', 's02-b-organizer-message'], sourceFactRefs: [ref('F05_ORGANIZER_MESSAGE_EXISTS'), ref('F06_LIAR_RECEIVES_INSTRUCTION')], supportedDimensions: ['WHO', 'WHY'], claim: 'LIAR_POSSESSED_ADVANTAGE' },
+    { derivationId: 's02-d-concealment', type: 'RULE_APPLICATION', sourceUnitIds: ['s02-b-organizer-message', 's02-b-reseal'], sourceFactRefs: [ref('F06_LIAR_RECEIVES_INSTRUCTION'), ref('F07_ENVELOPE_RESEALED')], supportedDimensions: ['WHAT', 'WHY'], claim: 'ADVANTAGE_SUPPORTS_CONCEALMENT' },
+  ]
+  const paths: readonly ScenarioInvestigationPath[] = [
+    { pathId: 's02-path-access', label: 'ACCESS_AUTHORIZATION', informationUnitIds: ['s02-a-window', 's02-a-davide-repair', 's02-a-luca-absence', 's02-a-access-distinction', 's02-a-window'], derivationIds: ['s02-d-authority-comparison', 's02-d-luca-attribution', 's02-d-motive'], supports: ['WHO', 'WHAT', 'WHY'], decisiveUnitIds: ['s02-a-luca-absence', 's02-a-access-distinction'], independenceGroup: 'ACCESS_AUTHORIZATION', completeReconstructionReachable: true },
+    { pathId: 's02-path-information', label: 'INFORMATION_ADVANTAGE', informationUnitIds: ['s02-b-prior-knowledge', 's02-b-organizer-message', 's02-b-reseal'], derivationIds: ['s02-d-message-link', 's02-d-concealment'], supports: ['WHO', 'WHAT', 'WHY'], decisiveUnitIds: ['s02-b-organizer-message', 's02-b-reseal'], independenceGroup: 'INFORMATION_ADVANTAGE', completeReconstructionReachable: true },
   ]
   return createScenarioInvestigationGraph({ candidate, target: { targetKind: SCENARIO_SECRET_RECONSTRUCTION_TARGET, dimensions }, units, derivations, paths })
 }
