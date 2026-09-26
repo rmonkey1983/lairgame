@@ -5,6 +5,7 @@ import AdminGamePage from '../pages/admin/AdminGamePage'
 import AdminGamesPage from '../pages/admin/AdminGamesPage'
 import AdminLoginPage from '../pages/admin/AdminLoginPage'
 import PlayerEntryPage from '../pages/player/PlayerEntryPage'
+import PlayerProfilePage from '../pages/player/PlayerProfilePage'
 import PlayerShellPage from '../pages/player/PlayerShellPage'
 import { StaffGate } from '../components/admin/StaffGate'
 
@@ -12,6 +13,7 @@ export function AppRoutes() {
   return <Routes>
     <Route path="/" element={<HomePage />} />
     <Route path="/play/:gameCode" element={<PlayerEntryPage />} />
+    <Route path="/play/:gameCode/profile" element={<PlayerProfilePage />} />
     <Route path="/play/:gameCode/session" element={<PlayerShellPage />} />
     <Route path="/admin/login" element={<AdminLoginPage />} />
     <Route element={<StaffGate />}>

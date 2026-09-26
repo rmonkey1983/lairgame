@@ -20,7 +20,7 @@ export default function PlayerEntryPage() {
     setSubmitting(true)
     const joined = await joinGame({ gameCode: gameCode!.trim(), nickname: nickname.trim(), tableNumber: Number(tableNumber), seatNumber: Number(seatNumber) })
     if (!joined.ok) { setError(joined.error.userMessage); setSubmitting(false); return }
-    navigate(`/play/${gameCode!.trim()}/session`)
+    navigate(`/play/${gameCode!.trim()}/profile`)
   }
 
   return <PageShell eyebrow="Player entry / Check-in" title="Entra nella partita">

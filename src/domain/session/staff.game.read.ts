@@ -80,6 +80,29 @@ export type StaffFinalVoteProgress = Readonly<{
   locked: boolean
 }>
 
+export type StaffTableTheory = Readonly<{
+  id: string
+  table_number: number
+  checkpoint: string
+  revision: number
+  phase: string
+  suspected_player_name: string
+  confidence: string
+  reason: string
+  created_at: string
+}>
+
+export type StaffPlayerFeedback = Readonly<{
+  player_id: string
+  nickname: string
+  fun: number
+  involvement: number
+  comfort: number
+  recommend_score: number
+  memorable_moment: string | null
+  updated_at: string
+}>
+
 
 function unavailable<T>(): Result<T> {
   return fail(appError('TEMPORARY_UNAVAILABLE', 'Dati Regia non disponibili.', { retryable: false }))
@@ -154,4 +177,18 @@ export async function getStaffFinalVoteProgress(gameCode: string): Promise<Resul
   if (error) { logger.warn('Staff final vote progress failed', { cause: error }); return mapReadError(error) }
   if (!data?.[0]) return fail(appError('UNKNOWN', 'Impossibile caricare il progresso del voto.', { retryable: true }))
   return ok(data[0])
+}
+
+export async function getStaffTableTheories(gameCode: string): Promise<Result<StaffTableTheory[]>> {
+  if (!staffSupabaseClient) return unavailable<StaffTableTheory[]>()
+  const { data, error } = await staffSupabaseClient.rpc('load_staff_table_theories', { game_code: gameCode })
+  if (error) { logger.warn('Staff table theories failed', { cause: error }); return mapReadError(error) }
+  return ok(data ?? [])
+}
+
+export async function getStaffPlayerFeedback(gameCode: string): Promise<Result<StaffPlayerFeedback[]>> {
+  if (!staffSupabaseClient) return unavailable<StaffPlayerFeedback[]>()
+  const { data, error } = await staffSupabaseClient.rpc('load_staff_player_feedback', { game_code: gameCode })
+  if (error) { logger.warn('Staff feedback failed', { cause: error }); return mapReadError(error) }
+  return ok(data ?? [])
 }

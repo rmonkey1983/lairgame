@@ -732,6 +732,17 @@ input:focus, select:focus { border-color: var(--liar-red) !important; background
 .staff-game-open { display: flex; align-items: center; justify-content: space-between; margin-top: auto; border-top: 1px solid var(--liar-line); padding-top: .85rem; color: var(--liar-ivory); font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .staff-game-open span { color: var(--liar-red); font-size: 1rem; }
 .staff-logout { margin-top: 2rem; }
+.profile-form { display: grid; gap: 1.25rem; }
+.profile-choice-group { display: grid; gap: .7rem; border: 0; padding: 0; }
+.profile-choice-group legend { color: var(--liar-ivory); font-weight: 700; }
+.profile-choice-list { display: grid; gap: .55rem; }
+.profile-choice { display: flex; align-items: flex-start; gap: .7rem; border: 1px solid var(--liar-line); border-radius: .35rem; padding: .75rem .85rem; color: var(--liar-ivory); cursor: pointer; }
+.profile-choice.is-selected { border-color: var(--liar-red); background: rgba(214,87,92,.08); }
+.profile-choice input { margin-top: .25rem; accent-color: var(--liar-red); }
+.profile-choice span { display: grid; gap: .15rem; }
+.profile-choice small { color: var(--liar-dim); font-weight: 400; }
+.form-input { width: 100%; border: 1px solid var(--liar-line); border-radius: .25rem; background: rgba(255,255,255,.04); padding: .7rem .8rem; color: var(--liar-ivory); }
+.form-input:focus { border-color: var(--liar-red); outline: 2px solid rgba(214,87,92,.2); outline-offset: 1px; }
 @media (max-width: 1199px) and (min-width: 761px) { .regia-shell.has-sidebar .regia-shell-layout { grid-template-columns: 12rem minmax(0, 1fr); } .regia-shell .regia-workspace { width: min(100% - 2rem, 90rem); } }
 @media (max-width: 760px) { .regia-shell .regia-workspace { width: min(100% - 2rem, 90rem); padding-block: 1.25rem 2rem; } .staff-game-card { min-width: 0; max-width: none; } .staff-games-list { grid-template-columns: 1fr; } .staff-game-card-header { align-items: flex-start; flex-direction: column; gap: .35rem; } .staff-game-event { text-align: left; } }
 @media (max-width: 1100px) {

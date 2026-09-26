@@ -48,6 +48,8 @@ Limiti osservati:
 - non esiste una prima classe persistita di Table Theory;
 - non è stata trovata una persistenza di feedback Player con fun, involvement, comfort, recommend/NPS e memorableMoment.
 
+Il flow reale non include ancora `QUICK PROFILE` né `FEEDBACK`: il percorso target è una evoluzione del flow esistente, non una descrizione dello stato corrente.
+
 ### 2.2 Ruoli e Role Binding
 
 Il dominio attuale supporta `LIAR`, `ACCOMPLICE`, `SCAPEGOAT` e `INVESTIGATOR`. Il Role Engine considera esposizione, partecipazione, stile sociale, strategia, distribuzione ai tavoli e gruppi già arrivati insieme.
@@ -66,11 +68,13 @@ Il dominio contiene già `PlayerGameProfile` e `derivePlayerGameProfile`, con:
 - `strategyPreference`: analytical/social/mixed;
 - comportamento di arrivo e gruppi già conosciuti.
 
-Il profilo è già usato per compatibilità delle missioni, assegnazione dei ruoli e valutazioni Brain. Manca il suo ingresso reale nel journey Player. Il PRD propone di riusarlo con massimo 3–4 domande, sotto i 30 secondi, senza trasformarlo in un questionario.
+Il profilo è usato dai contratti di dominio per compatibilità delle missioni, scoring del Role Engine e valutazioni Brain. Tuttavia il flow live attuale non lo raccoglie: `PlayerEntryPage` invia solo codice, nickname, tavolo e posto; il comando SQL live `assign_game_roles` usa l’ordinamento deterministico dei Player e non riceve il profilo. Il PRD propone quindi di riusare il dominio, ma non deve dichiarare che il profiling guida già l’assegnazione live dei ruoli.
 
 ### 2.4 Missioni, hints ed evidence
 
 Il catalogo legacy contiene missioni di osservazione, verifica, fiducia, condivisione, withholding, domande, protezione, influenza, alleanza e cambio teoria. Il catalogo BBL più recente contiene un Mission Blueprint semantico, separato dal runtime mutabile `brain_missions`, con 15 missioni S01 e validazioni di sicurezza.
+
+Nel runtime reale una entry del Blueprint viene adattata a una missione `PROPOSED`, passa dal flusso di proposta/approvazione Regia e solo dopo può diventare una riga `brain_missions` attiva. L’owner può essere Player o, per le missioni BBL table-target, un Player con `target_table_id`; i membri del tavolo target non ricevono automaticamente la missione. La UI e i contratti Player mostrano ancora tipi legacy come `QUESTION_PLAYER`, `OBSERVE_PLAYER` e `CHANGE_THEORY`, non le tre categorie di prodotto.
 
 La nuova direzione non elimina il bisogno di micro-input, ma ne cambia il significato di prodotto. Le missioni diventano tre famiglie:
 
@@ -93,13 +97,13 @@ Il repository contiene già i mattoni tecnici del principio:
 - catalogo Player-safe e delivery privata;
 - route di comparison/pressure tra tavoli.
 
-Questi contratti garantiscono struttura, lineage, sicurezza e rilascio parziale; non dimostrano da soli che le persone parleranno o che l’informazione circolerà davvero.
+Questi contratti garantiscono struttura, lineage, sicurezza, rilascio parziale e delivery tecnica. Il runtime BBL attivo può materializzare `player_evidence_deliveries`, risolvere contenuto Player-safe e notificare il Player. Non esiste però una persistenza di “circolazione sociale”, lettura condivisa o confronto completato: i contratti non dimostrano da soli che le persone parleranno, che il frammento sia stato capito o che l’informazione abbia circolato davvero.
 
 Il prodotto deve usare questi mattoni per distribuire frammenti complementari. Un singolo Player o tavolo può avere una teoria plausibile ma incompleta. Il significato pieno emerge confrontando persone e tavoli, mai acquistando o scambiando indizi tramite una economia.
 
 ### 2.6 Table Theory
 
-Nel repository esistono teoria, suspicion diary, teoria finale e metriche Brain, ma non una entità runtime esplicita per la teoria del tavolo con storico.
+Il repository contiene già `SuspicionDiary` Player-level con cronologia, `brain_suspicion_state`, `SuspicionGraph`, `TheorySnapshot`/theory history nei contratti post-game, `TableTopology`/metriche per tavolo e `FinalTheoryV2` Player-level con history append-only. Non esiste però una entità runtime persistita per la teoria condivisa del tavolo con storico: questi sistemi sono segnali o strutture riutilizzabili, non una Table Theory già pronta.
 
 La nuova entità di prodotto dovrà registrare a checkpoint controllati dalla Regia:
 
@@ -127,13 +131,15 @@ Il reveal resta guidato principalmente dall’MC. La web app supporta il momento
 - confidence aggregate;
 - cambi di Table Theory interessanti.
 
+Oggi il resolver Player-safe del reveal restituisce ruolo, verità/controlled lie quando applicabili, vote target/correctness del Player e dati Final Theory; non restituisce ancora una distribuzione aggregata dei voti, una confidence aggregate, key evidence o cambi di Table Theory. La Control Room può leggere i voti Staff-side e il post-game può calcolare outcome/confidence distribution; la proiezione di reveal richiesta dal prodotto richiede quindi adattamento, non è già completa.
+
 Non deve comparire uno scoreboard continuo né una classifica di giocatori.
 
 ### 2.8 MC / Control Room
 
 La Control Room attuale ha game selector esplicito, overview, lifecycle, narrative phase, roster, ruoli, acknowledgement, evidence release, mission outcomes, final vote progress, Brain/Regia, eventi e danger zone.
 
-La nuova gerarchia operativa è:
+La nuova gerarchia operativa proposta è:
 
 1. game phase/state;
 2. suspicion e concentrazione delle teorie;
@@ -142,9 +148,29 @@ La nuova gerarchia operativa è:
 5. distribuzione/circolazione dell’informazione;
 6. suggerimenti Brain.
 
+Lo stato attuale della Control Room mostra già overview/phase, roster, tavoli, ruoli, acknowledgement, final vote progress, mission outcomes, evidence release, eventi e Brain. Non mostra ancora una Table Theory persistita né un read model specifico per evidence distribution/circolazione sociale; partecipazione e sospetto sono soprattutto metriche/decisioni Brain. La gerarchia sopra è quindi un adattamento della presentazione e dei read model esistenti, non una capability già disponibile.
+
 Il MC resta autoritativo. Il Brain osserva e suggerisce; il MC può accettare, ignorare o rimandare. Nessun suggerimento deve modificare automaticamente verità, ruoli, autorizzazioni o voto.
 
-### 2.9 Supabase, persistence e Realtime
+### 2.9 Truth Seed, safety e ScenarioTruth
+
+| Area | Stato reale | Decisione PRD |
+|---|---|---|
+| Truth Seed | Contratti di dominio v0.26–v0.40 per input, interpretation proposal, acceptance, confirmation, safety resolution e trusted material; nessun flow Player/UI/persistence SQL equivalente trovato | `EXISTING / REUSE` come pipeline pre-game opzionale; non è parte del Player journey live |
+| Safety | Gate deterministico fail-closed nel dominio, con attestation/resolution; non è garanzia legale né ScenarioTruth | `EXISTING / REUSE`; non accorpare safety con truth o gameplay |
+| Controlled Lie | Presente nella pipeline personalizzata legacy, con candidate `DRAFT`; la strada BBL `BBL_SCENARIO` non crea una bugia canonica e il payload può avere dimensione controlled lie nulla | `EXISTING / REUSE` solo per `PERSONALIZED`; `ADAPT` il copy per distinguere personalizzazione da scenario base |
+| ScenarioTruth | Slot unico Game-scoped, immutabile dopo lock, con V1/V2 source/contract discriminator e gate pre-live PostgreSQL | `EXISTING / REUSE` come unica autorità |
+| Authoritative package | V2 package, Catalog V2 e Mission Blueprint persistiti tramite RPC Staff; BBL runtime gate e delivery sono presenti | `EXISTING / REUSE`; non introdurre una seconda truth authority |
+
+Il PRD non deve promettere che ogni partita abbia un Truth Seed o un Controlled Lie. Deve distinguere chiaramente `PERSONALIZED` da `BBL_SCENARIO`.
+
+### 2.9.1 Suspicion, trust e post-game
+
+`brain_trust_state` e `brain_suspicion_state` sono già persistiti tramite RPC Brain/Staff, con RLS deny-by-default. Il dominio contiene diary, graph, concentrazione, copertura, decisioni e metriche. Questi dati sono adatti a osservare segnali e a supportare Table Theory, ma non sono una teoria condivisa di tavolo e non vanno trasformati automaticamente in verità o risultato.
+
+Il post-game attuale persiste `brain_snapshots`, `brain_decision_history`, final voting e mission outcomes. `brain.postgame.ts` calcola outcome, teoria, trust, partecipazione, tavoli, interventi, performance e qualità dati. Non esiste ancora il feedback Player richiesto.
+
+### 2.10 Supabase, persistence e Realtime
 
 L’invariante da conservare è:
 
@@ -152,7 +178,35 @@ L’invariante da conservare è:
 
 La migration `20260912204251_remove_auction_and_coin_v1.sql` è già un cut-over forward: rimuove dalla superficie attiva la fase `auction`, le funzioni Coin/Auction, le relative tabelle runtime e il saldo Coin dal Player projection. Le migration storiche precedenti restano nel repository per lineage e non vanno riscritte.
 
+Esistono ancora riferimenti di compatibilità in migration/test/documentazione alla fase `auction` e ai file storici Coin/Auction, ma le constraint/runtime attive sono quelle post-cutover; questi riferimenti non sono una capability di prodotto attiva.
+
 Le nuove capability devono seguire lo stesso modello: record append-only o versionati dove serve, RPC atomiche e idempotenti, RLS deny-by-default, Player limitato alla propria proiezione, Staff limitato al Game selezionato. Realtime deve soltanto segnalare un cambiamento; il contenuto della Table Theory, del feedback o della verità non va inserito nei payload Broadcast.
+
+### 2.11 Matrice di audit per area
+
+| Area | Classificazione | Evidenza/decisione |
+|---|---|---|
+| Architettura PostgreSQL → RPC → Broadcast → React | `EXISTING / REUSE` | Invariante documentata e implementata nei command/read boundaries |
+| Auth anonimo Player, Auth Staff, RLS deny-by-default | `EXISTING / REUSE` | Join e Staff gate reali; non cambiare il confine |
+| Join, recovery, game selector, lifecycle/phase | `EXISTING / REUSE` | Flow e comandi server-authoritative già presenti |
+| Role Binding | `EXISTING / REUSE` + `ADAPT` | Quattro ruoli e Role Engine nel dominio; live SQL assignment deterministico e non profile-driven |
+| Truth Seed / interpretation / safety | `EXISTING / REUSE` limitato | Dominio/pre-game; non è un flow live completo |
+| ScenarioTruth V1/V2 e package authority | `EXISTING / REUSE` | Slot Game-scoped immutabile, gate pre-live e BBL V2 persistiti |
+| Controlled Lie | `EXISTING / REUSE` limitato | Personalizzato legacy; non universale nel BBL scenario |
+| Suspicion/trust/event/decision/Director/metrics | `EXISTING / REUSE` | Contratti e persistence Brain già presenti |
+| Mission runtime | `EXISTING / REUSE` + `ADAPT` | `brain_missions`, approval, outcome, expiry, table target; copy/catalogo ancora legacy |
+| Evidence graph, partial paths, distribution, release | `EXISTING / REUSE` | Struttura e delivery tecnica presenti; circolazione sociale non osservata |
+| Player evidence delivery/content/realtime | `EXISTING / REUSE` | Delivery privata, resolver safe, wake-up e refetch |
+| Table Theory condivisa | `NEW` | Nessuna tabella/RPC/UI di tavolo con target, confidence 0–100, reason e history |
+| Quick Profile nel Player flow | `ADAPT / NEW integration` | Dominio profile esiste; input, persistenza e uso live mancano |
+| Final vote target + lock + history | `EXISTING / REUSE` | Persistence e lock validi |
+| Final vote confidence 0–100 | `ADAPT` | Oggi solo `LOW/MEDIUM/HIGH/null` in TS e SQL |
+| Final Theory V2 | `EXISTING / REUSE` | Ultima risposta + history Player e Staff evaluation |
+| Reveal Player-safe base | `EXISTING / REUSE` | Resolver reale; aggregate/key evidence/Table Theory non sono ancora nella proiezione |
+| Reveal aggregato richiesto | `ADAPT` | Derivabile da Staff final voting/post-game, da progettare come projection autorizzata |
+| Feedback post-game | `NEW` | Nessun contract/table/RPC/UI trovato |
+| Coin/wallet/auction/bidding | `REMOVE FROM GAMEPLAY` + `DEPRECATE` residui | Cutover già eseguito; preservare migrations/history e rimuovere solo riferimenti runtime futuri |
+| Scoreboard/leaderboard/reward accumulation | `REMOVE FROM GAMEPLAY` | Non introdurre; non risultano necessari ai flow attivi |
 
 ## 3. Direzione prodotto
 
@@ -208,7 +262,7 @@ La struttura ARRIVO → INTRO → PRIMO → TRA PRIMO E SECONDO → SECONDO → 
 
 ### FINAL VOTE
 
-Ogni Player sceglie un sospettato e una confidence 0–100. Il voto è privato, modificabile fino al lock autorizzato dalla Regia, idempotente e storicizzato.
+Ogni Player sceglie un sospettato e una confidence. Il contratto attuale supporta `LOW`, `MEDIUM`, `HIGH` o `null`, non una scala 0–100. Il voto è persistito, idempotente e lockato server-side; la RPC consente update prima del lock, mentre il PlayerShell/UI attuale evita una seconda submission dopo il primo voto. La scala 0–100 e l’eventuale modifica UI sono quindi `ADAPT`, non capability già presente.
 
 ### REVEAL
 
@@ -236,7 +290,7 @@ Il sistema deve supportare combinazioni indipendenti di:
 | bassa/media | media | verificare un dettaglio, proporre una teoria, parlare se desiderato |
 | media/alta | alta | fare domande, collegare tavoli, raccogliere e condividere informazioni |
 
-Il profilo orienta prompt, target e ruolo, ma non deve etichettare il Player nella UI. Nessun percorso è presentato come inferiore.
+Il profilo dovrà orientare prompt/target e, solo se il futuro command flow lo autorizzerà, eventuali decisioni di assegnazione. Non deve etichettare il Player nella UI. Nessun percorso è presentato come inferiore.
 
 ## 6. Table Theory — requisito di prodotto
 
@@ -275,7 +329,7 @@ Ogni scenario deve definire frammenti con significato locale e significato relaz
 - Tavolo A: “Il fatto è successo domenica.”
 - Tavolo B: “Quel locale è chiuso la domenica.”
 
-La distribuzione deve rispettare:
+La distribuzione tecnica attuale deve rispettare:
 
 - almeno due rotte logiche indipendenti quando il contratto scenario lo richiede;
 - nessun tavolo con tutta la soluzione nelle fasi iniziali;
@@ -284,13 +338,13 @@ La distribuzione deve rispettare:
 - contenuto Player-safe, senza line/path/role metadata;
 - nessun mercato, trading, asta, costo o premio.
 
-Il sistema misura consegna e accessibilità tecnica, ma non dichiara che un’informazione sia stata capita o condivisa se non esiste una osservazione/persistenza che lo dimostri.
+Il sistema misura consegna e accessibilità tecnica, ma non dichiara che un’informazione sia stata capita o condivisa se non esiste una osservazione/persistenza che lo dimostri. “Confronto cross-table significativo” resta un requisito di prodotto da rendere osservabile, non una proprietà già provata da `TableEvidenceDistribution`.
 
 ## 8. Brain: OBSERVE MORE, INTERVENE LESS
 
 ### Da mantenere
 
-Sono riutilizzabili Truth Seed, interpretation, confirmation, safety, Controlled Lie, ScenarioTruth, Role Binding, Trust Graph, Suspicion Graph, Event Store, Decision, Director, post-game analysis, persistence, evidence graph, release plan e runtime bootstrap.
+Sono riutilizzabili, con i limiti descritti nell’audit, Truth Seed, interpretation, confirmation, safety, Controlled Lie, ScenarioTruth, Role Binding, Trust Graph, Suspicion Graph, Event Store, Decision, Director, post-game analysis, persistence, evidence graph, release plan e runtime bootstrap.
 
 ### Politica operativa
 
@@ -314,7 +368,7 @@ Il Brain non crea una attività a ogni fase, non inventa evidence, non modifica 
 - Role Engine e ruoli attuali;
 - Truth/Scenario authority e package immutabili;
 - evidence delivery/projection e release plan;
-- final vote, lock, history, confidence e reveal;
+- final vote, lock, history, confidence categoriale e reveal;
 - Realtime privato come wake-up/refetch;
 - audit, idempotenza, Error Boundary, recovery e test di sicurezza.
 
@@ -359,12 +413,12 @@ La migration di cut-over esistente dimostra il precedente corretto: togliere la 
 
 | Sottosistema | Impatto PRD | Decisione |
 |---|---|---|
-| Dominio | nuovo catalogo semantico, Table Theory, feedback contract | additive; nessuna riscrittura di Role Binding/Truth |
-| Database | eventuali tabelle/RPC per theory e feedback; nessun drop iniziale | migration nuove, RLS e idempotenza |
-| Player UI | quick profile, card sociali brevi, Table Theory e feedback | mobile-first; una CTA |
-| Control Room | read model per teorie, partecipazione e information distribution | MC autoritativo, Brain suggest-only |
-| Brain | nuovi segnali e mapping missioni; riuso dei grafi e metriche | osservazione prima dell’intervento |
-| Persistence | history immutabile/additive per decisioni e feedback | niente dati segreti nei payload |
+| Dominio | mapping semantico missioni, Table Theory, feedback contract | `ADAPT/NEW`; nessuna riscrittura di Role Binding/Truth |
+| Database | eventuali tabelle/RPC per Table Theory, profile e feedback; nessun drop iniziale | `NEW` solo dopo contract; RLS e idempotenza |
+| Player UI | quick profile, card sociali brevi, Table Theory, final confidence e feedback | `ADAPT/NEW`; mobile-first, una CTA |
+| Control Room | read model per teorie, partecipazione, evidence distribution e reveal aggregate | `ADAPT`; MC autoritativo, Brain suggest-only |
+| Brain | mapping missioni e segnali theory/table circulation | `REUSE/ADAPT`; osservazione prima dell’intervento |
+| Persistence | history immutabile/additive per Table Theory, profile e feedback | `NEW`; niente dati segreti nei payload |
 | Realtime | riuso di topic/wake-up autorizzati | refetch autorizzato, no payload autoritativo |
 | Test | nuovi contratti, RLS/RPC, concurrency, journey e feedback | mantenere regressioni esistenti |
 | Documentazione | aggiornare PRD/UX/domain/database dopo approvazione | questo file è il solo artefatto di questo step |
@@ -373,7 +427,7 @@ La migration di cut-over esistente dimostra il precedente corretto: togliere la 
 
 ### Esperienza
 
-- Un Player può entrare, compilare il profilo in meno di 30 secondi e capire il prossimo passo senza dashboard.
+- Il futuro flow Player può raccogliere il profilo in meno di 30 secondi e il Player può capire il prossimo passo senza dashboard.
 - Ogni apertura Player ha una primary action e un testo breve.
 - Una persona con partecipazione/esposizione bassa può contribuire senza essere forzata a parlare in pubblico.
 - Una persona con partecipazione/esposizione alta può collegare tavoli e raccogliere informazioni senza diventare un moderatore obbligatorio.
@@ -384,8 +438,8 @@ La migration di cut-over esistente dimostra il precedente corretto: togliere la 
 - Nessun valore Coin, wallet, reward, asta, bid, scoreboard o leaderboard appare nel gameplay nuovo.
 - La distribuzione incompleta richiede almeno un confronto cross-table significativo per scenari che lo dichiarano.
 - Nessun Player riceve una soluzione completa prima della fase autorizzata.
-- Table Theory salva target, confidence 0–100, motivo, fase, timestamp e storico.
-- Il final vote conserva target, confidence, lock, history e idempotenza già esistenti.
+- Table Theory futura salva target, confidence 0–100, motivo, fase, timestamp e storico.
+- Il final vote conserva target, confidence categoriale attuale, lock, history e idempotenza; 0–100 resta un adattamento esplicito.
 - Il reveal mostra soltanto dati autorizzati e resta coerente con la truth authority.
 
 ### Regia e Brain

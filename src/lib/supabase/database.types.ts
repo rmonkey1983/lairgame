@@ -1984,6 +1984,19 @@ export type Database = {
           player_id: string
         }[]
       }
+      load_my_player_feedback: {
+        Args: { game_code: string }
+        Returns: {
+          comfort: number
+          fun: number
+          game_id: string
+          involvement: number
+          memorable_moment: string | null
+          player_id: string
+          recommend_score: number
+          updated_at: string
+        }[]
+      }
       load_my_player_evidence_deliveries: {
         Args: { game_id: string }
         Returns: {
@@ -2007,6 +2020,50 @@ export type Database = {
           status: string
           target_display_name: string
           target_type: string
+        }[]
+      }
+      load_my_player_profile: {
+        Args: { game_code: string }
+        Returns: {
+          exposure_level: string
+          game_id: string
+          participation_level: string
+          player_id: string
+          social_style: string
+          updated_at: string
+        }[]
+      }
+      load_my_table_theory: {
+        Args: { game_code: string }
+        Returns: {
+          checkpoint: string
+          confidence: string
+          created_at: string
+          game_id: string
+          game_table_id: string
+          id: string
+          phase: string
+          reason: string
+          revision: number
+          suspected_player_id: string
+          suspected_player_name: string
+          table_number: number
+        }[]
+      }
+      load_my_table_theory_candidates: {
+        Args: { game_code: string }
+        Returns: {
+          display_name: string
+          player_id: string
+        }[]
+      }
+      load_my_simplified_reveal_aggregates: {
+        Args: { game_code: string }
+        Returns: {
+          confidence_distribution: Json
+          status: string
+          theory_changes: Json
+          vote_distribution: Json
         }[]
       }
       load_staff_final_theory_v2_results: {
@@ -2059,6 +2116,38 @@ export type Database = {
           target_player_id: string
           target_table_id: string
           target_type: string
+        }[]
+      }
+      load_staff_player_feedback: {
+        Args: { game_code: string }
+        Returns: {
+          comfort: number
+          fun: number
+          game_id: string
+          involvement: number
+          memorable_moment: string | null
+          nickname: string
+          player_id: string
+          recommend_score: number
+          updated_at: string
+        }[]
+      }
+      load_staff_table_theories: {
+        Args: { game_code: string }
+        Returns: {
+          checkpoint: string
+          confidence: string
+          created_at: string
+          created_by_player_id: string
+          game_id: string
+          game_table_id: string
+          id: string
+          phase: string
+          reason: string
+          revision: number
+          suspected_player_id: string
+          suspected_player_name: string
+          table_number: number
         }[]
       }
       lock_game_scenario_truth: {
@@ -2354,6 +2443,63 @@ export type Database = {
           session_id: string
           source_player_id: string
           target_player_id: string
+        }[]
+      }
+      save_my_player_feedback: {
+        Args: {
+          comfort: number
+          fun: number
+          game_code: string
+          involvement: number
+          memorable_moment?: string
+          recommend_score: number
+        }
+        Returns: {
+          comfort: number
+          fun: number
+          game_id: string
+          involvement: number
+          memorable_moment: string | null
+          player_id: string
+          recommend_score: number
+          updated_at: string
+        }[]
+      }
+      save_my_player_profile: {
+        Args: {
+          exposure_level: string
+          game_code: string
+          participation_level: string
+          social_style: string
+        }
+        Returns: {
+          exposure_level: string
+          game_id: string
+          participation_level: string
+          player_id: string
+          social_style: string
+          updated_at: string
+        }[]
+      }
+      submit_my_table_theory: {
+        Args: {
+          checkpoint: string
+          confidence: string
+          game_code: string
+          reason: string
+          suspected_player_id: string
+        }
+        Returns: {
+          checkpoint: string
+          confidence: string
+          created_at: string
+          game_id: string
+          game_table_id: string
+          id: string
+          phase: string
+          reason: string
+          revision: number
+          suspected_player_id: string
         }[]
       }
       submit_final_theory_v2: {

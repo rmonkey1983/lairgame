@@ -35,6 +35,12 @@ export type PlayerFinalReveal = {
   theory_dimensions_correct?: number | null
 }
 
+export type PlayerRevealAggregates = Readonly<{
+  voteDistribution: ReadonlyArray<{ playerId: string; displayName: string; votes: number }>
+  confidenceDistribution: Readonly<Record<string, number>>
+  theoryChanges: readonly Record<string, unknown>[]
+}>
+
 function mapError(error: { message: string }): Result<never> {
   const safe: Record<string, { code: AppErrorCode; userMessage: string }> = {
     AUTH_ANONYMOUS_REQUIRED: { code: 'FORBIDDEN', userMessage: 'Questa sessione non può vedere la rivelazione.' },
@@ -53,4 +59,13 @@ export async function loadMyFinalReveal(gameCode: string): Promise<Result<Player
   const row = data?.[0]
   if (!row || row.status === 'UNAVAILABLE') return ok(null)
   return ok(row as PlayerFinalReveal)
+}
+
+export async function loadMySimplifiedRevealAggregates(gameCode: string): Promise<Result<PlayerRevealAggregates | null>> {
+  if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
+  const { data, error } = await playerSupabaseClient.rpc('load_my_simplified_reveal_aggregates', { game_code: gameCode })
+  if (error) { logger.warn('Player reveal aggregates failed', { cause: error }); return mapError(error) }
+  const row = data?.[0]
+  if (!row || row.status !== 'AVAILABLE') return ok(null)
+  return ok({ voteDistribution: Array.isArray(row.vote_distribution) ? row.vote_distribution as unknown as PlayerRevealAggregates['voteDistribution'] : [], confidenceDistribution: row.confidence_distribution && typeof row.confidence_distribution === 'object' ? row.confidence_distribution as Record<string, number> : {}, theoryChanges: Array.isArray(row.theory_changes) ? row.theory_changes as unknown as readonly Record<string, unknown>[] : [] })
 }

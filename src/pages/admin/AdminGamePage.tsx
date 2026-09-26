@@ -27,6 +27,8 @@ import {
   getStaffGameComparisons,
   getStaffGamePressureRoutes,
   getStaffFinalVoteProgress,
+  getStaffTableTheories,
+  getStaffPlayerFeedback,
   getStaffGameRoles,
   type StaffGameOverview,
   type StaffGameRosterPlayer,
@@ -35,6 +37,8 @@ import {
   type StaffGameComparison,
   type StaffGamePressureRoute,
   type StaffFinalVoteProgress,
+  type StaffTableTheory,
+  type StaffPlayerFeedback,
 } from "../../domain/session/staff.game.read";
 import { subscribeToStaffGameState } from "../../domain/session/staff.game.realtime";
 import { BrainRegiaPanel } from "../../components/admin/BrainRegiaPanel";
@@ -114,6 +118,8 @@ export default function AdminGamePage() {
   const [comparisons, setComparisons] = useState<StaffGameComparison[] | null>(null);
   const [pressureRoutes, setPressureRoutes] = useState<StaffGamePressureRoute[] | null>(null);
   const [finalVoteProgress, setFinalVoteProgress] = useState<StaffFinalVoteProgress | null>(null);
+  const [tableTheories, setTableTheories] = useState<StaffTableTheory[] | null>(null);
+  const [playerFeedback, setPlayerFeedback] = useState<StaffPlayerFeedback[] | null>(null);
   const [missions, setMissions] = useState<StaffGameMission[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -188,6 +194,20 @@ export default function AdminGamePage() {
     else setError(r.error.userMessage);
     return r;
   }, [gameCode]);
+  const loadTableTheories = useCallback(async () => {
+    if (!gameCode) return null;
+    const r = await getStaffTableTheories(gameCode);
+    if (r.ok) setTableTheories(r.value);
+    else setError(r.error.userMessage);
+    return r;
+  }, [gameCode]);
+  const loadPlayerFeedback = useCallback(async () => {
+    if (!gameCode) return null;
+    const r = await getStaffPlayerFeedback(gameCode);
+    if (r.ok) setPlayerFeedback(r.value);
+    else setError(r.error.userMessage);
+    return r;
+  }, [gameCode]);
   useEffect(() => {
     if (!gameCode) return;
     let active = true;
@@ -201,16 +221,16 @@ export default function AdminGamePage() {
       setOverview(r.value);
       void loadAuthorityStatus();
       setError(null);
-      void Promise.all([loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress()]);
+      void Promise.all([loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
       unsubscribe = subscribeToStaffGameState(r.value.id, () => {
-        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress()]);
+        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
       });
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress]);
+  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadTableTheories, loadPlayerFeedback]);
   async function handleTransition(target: GameLifecycle) {
     if (!overview || !gameCode || commandPending) return;
     if (
@@ -523,6 +543,7 @@ export default function AdminGamePage() {
                   </p>
                 )}
               </details>}
+              {page === 'tables' && <section className="mt-8 border-t border-border pt-6" aria-labelledby="table-theory-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Teorie del tavolo</p><h2 id="table-theory-title" className="mt-2 text-2xl font-semibold text-primary">Sospetti e cambi di teoria</h2>{tableTheories?.length ? <ul className="mt-4 grid gap-3">{tableTheories.map((theory) => <li key={theory.id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Tavolo {theory.table_number} · {theory.checkpoint}</strong><span className="text-sm text-muted">v{theory.revision} · {theory.confidence}</span></div><p className="mt-2">{theory.suspected_player_name}</p><p className="mt-1 text-sm text-muted">{theory.reason}</p></li>)}</ul> : <p className="mt-4 text-sm text-muted">Nessuna teoria registrata.</p>}</section>}
               {page === 'roles' && rolesAssigned && (
                 <details open id="regia-roles" className="admin-disclosure admin-panel admin-roles" aria-labelledby="assigned-roles-title">
                   <summary><span><strong id="assigned-roles-title">Ruoli assegnati</strong><small>{roles?.length ?? 0} giocatori · {acknowledgedCount} confermati</small></span><b>Mostra</b></summary>
@@ -555,6 +576,7 @@ export default function AdminGamePage() {
                 <h2 id="mission-outcomes-title" className="mt-2 text-2xl font-semibold text-primary">Esiti operativi</h2>
                 <ul className="mt-4 grid gap-3">{missions.map((mission) => <li key={mission.mission_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{mission.mission_type}</strong><span className="text-sm text-muted">{mission.status}</span></div><p className="mt-1 text-sm text-muted">Player {mission.player_id}{mission.target_display_name ? ` · obiettivo ${mission.target_display_name}` : ''} · fase {mission.phase}</p><p className="mt-2 text-sm">{mission.acknowledged_at ? 'Missione riconosciuta dal Player.' : 'In attesa di riconoscimento.'}</p>{mission.status === 'ACTIVE' && <div className="mt-3 flex flex-wrap gap-2"><button className="action" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'COMPLETED')}>Completa</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'FAILED')}>Fallita</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'EXPIRED')}>Scaduta</button></div>}</li>)}</ul>
               </section>}
+              {page === 'advanced' && <section className="mt-10 border-t border-border pt-6" aria-labelledby="player-feedback-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Feedback privato</p><h2 id="player-feedback-title" className="mt-2 text-2xl font-semibold text-primary">Come ha vissuto la serata il tavolo</h2>{playerFeedback?.length ? <ul className="mt-4 grid gap-3">{playerFeedback.map((feedback) => <li key={feedback.player_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{feedback.nickname}</strong><span className="text-sm text-muted">NPS {feedback.recommend_score}</span></div><p className="mt-2 text-sm">Fun {feedback.fun}/5 · coinvolgimento {feedback.involvement}/5 · comfort {feedback.comfort}/5</p>{feedback.memorable_moment && <p className="mt-2 text-sm text-muted">“{feedback.memorable_moment}”</p>}</li>)}</ul> : <p className="mt-4 text-sm text-muted">Nessun feedback ricevuto.</p>}</section>}
               {page === 'brain' && brainConfig && <section id="regia-brain-details" className="admin-disclosure-body brain-page-panel">
                 <BrainRegiaPanel {...brain} onApprove={approveBrainProposal} onReject={rejectBrainProposal} onExecute={executeBrainProposal} pendingProposalId={brainActionPending} />
               </section>}

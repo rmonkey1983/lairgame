@@ -13,7 +13,7 @@ vi.mock('../../domain/player/player.join', async () => {
 })
 
 function renderEntry() {
-  return render(<MemoryRouter initialEntries={['/play/JOIN-ONE']}><Routes><Route path="/play/:gameCode" element={<PlayerEntryPage />} /><Route path="/play/:gameCode/session" element={<p>session route</p>} /></Routes></MemoryRouter>)
+  return render(<MemoryRouter initialEntries={['/play/JOIN-ONE']}><Routes><Route path="/play/:gameCode" element={<PlayerEntryPage />} /><Route path="/play/:gameCode/profile" element={<p>profile route</p>} /></Routes></MemoryRouter>)
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -35,7 +35,7 @@ describe('PlayerEntryPage', () => {
     await user.type(screen.getByLabelText('Numero posto'), '1')
     await user.click(screen.getByRole('button', { name: 'Entra nel gioco' }))
     expect(mocks.join).toHaveBeenCalledWith({ gameCode: 'JOIN-ONE', nickname: 'Player', tableNumber: 3, seatNumber: 1 })
-    expect(await screen.findByText('session route')).toBeInTheDocument()
+    expect(await screen.findByText('profile route')).toBeInTheDocument()
   })
 
   it('maps service errors and prevents duplicate submit while pending', async () => {
