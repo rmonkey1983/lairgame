@@ -101,7 +101,7 @@ execute function public.v064a_fail_expiry();
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000640', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000640","role":"authenticated","is_anonymous":false}', true);
-select throws_ok($$select * from public.transition_game_narrative_phase('V064A', 'pressure', 'auction', '10000000-0000-0000-0000-000000000643')$$, 'P0001', 'V064A_EXPIRY_FAILURE', 'expiry failure rejects the phase transition');
+select throws_ok($$select * from public.transition_game_narrative_phase('V064A', 'pressure', 'deliberation', '10000000-0000-0000-0000-000000000643')$$, 'P0001', 'V064A_EXPIRY_FAILURE', 'expiry failure rejects the phase transition');
 reset role;
 select is((select narrative_phase from public.games where code = 'V064A'), 'pressure', 'expiry failure rolls back destination phase');
 select is((select status from public.brain_missions where mission_id = 'v064a-failure'), 'ACTIVE', 'expiry failure rolls back mission mutation');

@@ -1,6 +1,6 @@
 begin;
 
-select plan(15);
+select plan(16);
 
 select has_function('public', 'load_staff_final_vote_progress', array['text'], 'Staff aggregate progress RPC exists');
 select is(false, has_function_privilege('anon', 'public.load_staff_final_vote_progress(text)', 'execute'), 'anonymous cannot execute progress RPC');
@@ -68,9 +68,21 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000964', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000964","role":"authenticated","is_anonymous":false}', true);
 select is((select submitted from public.load_staff_final_vote_progress('V063')), 2, 'multiple Players are counted once each');
+select throws_ok($$select * from public.transition_game_narrative_phase('V063', 'final_vote', 'reveal', '10000000-0000-0000-0000-000000000262'::uuid)$$, 'P0001', 'FINAL_VOTE_INCOMPLETE', 'Reveal blocked until every eligible Player votes');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000963', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000963","role":"authenticated","is_anonymous":true}', true);
+select * from public.submit_final_vote('V063', '20000000-0000-0000-0000-000000000961', 'HIGH');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000964', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000964","role":"authenticated","is_anonymous":false}', true);
 select * from public.transition_game_narrative_phase('V063', 'final_vote', 'reveal', '10000000-0000-0000-0000-000000000263'::uuid);
 select is((select locked from public.load_staff_final_vote_progress('V063')), true, 'locked state is reported');
-select is((select submitted from public.load_staff_final_vote_progress('V063')), 2, 'locked aggregate retains count');
+select is((select submitted from public.load_staff_final_vote_progress('V063')), 3, 'locked aggregate retains count');
 reset role;
 
 set local role authenticated;

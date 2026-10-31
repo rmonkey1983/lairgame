@@ -56,8 +56,8 @@ select is((select phase from public.transition_game_narrative_phase('TEST01', 'l
 select throws_ok($$select * from public.transition_game_narrative_phase('TEST01', 'role_reveal', 'lobby', '70000000-0000-0000-0000-000000000070')$$, 'P0001', 'INVALID_PHASE_TRANSITION', 'backward transition rejected');
 reset role;
 select is((select narrative_phase from public.games where code = 'TEST01'), 'role_reveal', 'first phase mutation is authoritative');
-select is((select count(*) from public.game_narrative_phase_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'audit is written exactly once');
-select is((select staff_member_id from public.game_narrative_phase_commands), '40000000-0000-0000-0000-000000000061'::uuid, 'audit identifies active Staff');
+select is((select count(*) from public.game_narrative_phase_commands where game_id = 'a0000000-0000-0000-0000-000000000050' and game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'audit is written exactly once');
+select is((select staff_member_id from public.game_narrative_phase_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), '40000000-0000-0000-0000-000000000061'::uuid, 'audit identifies active Staff');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000061', true);
@@ -65,13 +65,13 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select throws_ok($$select * from public.transition_game_narrative_phase('TEST01', 'lobby', 'briefing', '70000000-0000-0000-0000-000000000071')$$, 'P0001', 'STALE_GAME_STATE', 'stale phase rejected');
 reset role;
 select is((select narrative_phase from public.games where code = 'TEST01'), 'role_reveal', 'stale phase does not mutate');
-select is((select count(*) from public.game_narrative_phase_commands), 1::bigint, 'stale phase creates no audit');
+select is((select count(*) from public.game_narrative_phase_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'stale phase creates no audit');
 
 set local role authenticated;
 select is((select phase from public.transition_game_narrative_phase('TEST01', 'lobby', 'role_reveal', '70000000-0000-0000-0000-000000000069')), 'role_reveal', 'identical retry returns established phase');
 select throws_ok($$select * from public.transition_game_narrative_phase('TEST01', 'lobby', 'briefing', '70000000-0000-0000-0000-000000000069')$$, 'P0001', 'CONFLICT', 'incompatible command reuse rejected');
 reset role;
-select is((select count(*) from public.game_narrative_phase_commands), 1::bigint, 'idempotent retry creates no duplicate audit');
+select is((select count(*) from public.game_narrative_phase_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'idempotent retry creates no duplicate audit');
 
 set local role authenticated;
 select is((select phase from public.transition_game_narrative_phase('TEST01', 'role_reveal', 'briefing', '70000000-0000-0000-0000-000000000072')), 'briefing', 'role reveal advances to briefing');
@@ -82,7 +82,7 @@ select is((select phase from public.transition_game_narrative_phase('TEST01', 'p
 select is((select phase from public.transition_game_narrative_phase('TEST01', 'deliberation', 'final_vote', '70000000-0000-0000-0000-000000000077')), 'final_vote', 'deliberation advances to final vote');
 select is((select phase from public.transition_game_narrative_phase('TEST01', 'final_vote', 'reveal', '70000000-0000-0000-0000-000000000078')), 'reveal', 'final vote advances to reveal');
 reset role;
-select is((select count(*) from public.game_narrative_phase_commands), 8::bigint, 'all sequential transitions have one audit each');
+select is((select count(*) from public.game_narrative_phase_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 8::bigint, 'all sequential transitions have one audit each');
 
 select ok(not has_table_privilege('authenticated', 'public.games', 'UPDATE'), 'browser cannot update games directly');
 select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'graphql_public') and p.prosecdef), 'exposed schemas contain no definer functions');

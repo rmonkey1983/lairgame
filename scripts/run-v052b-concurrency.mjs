@@ -31,8 +31,8 @@ set session_replication_role = replica;
 delete from public.game_scenario_truth where game_id='${gameId}';
 delete from public.authoritative_game_packages where game_id='${gameId}';
 set session_replication_role = origin;
-insert into public.authoritative_game_packages(game_id,package_fingerprint,selected_candidate_ref,role_assignment_ref,investigation_pair_ref,fragment_graph_ref,resilient_evidence_plan_ref,table_distribution_ref,release_plan_ref,decisive_dimension,policy_versions,sequence)
-values ('${gameId}','${packageFingerprint}','candidate-x','roles-x','pair-x','graph-x','resilience-x','distribution-x','release-x','timeline', '{}'::jsonb, 1);
+insert into public.authoritative_game_packages(game_id,package_fingerprint,selected_candidate_ref,role_assignment_ref,investigation_pair_ref,fragment_graph_ref,resilient_evidence_plan_ref,table_distribution_ref,release_plan_ref,decisive_dimension,policy_versions,evidence_catalog_fingerprint,evidence_catalog,sequence)
+values ('${gameId}','${packageFingerprint}','candidate-x','roles-x','pair-x','graph-x','resilience-x','distribution-x','release-x','timeline', '{}'::jsonb, 'catalog-v052b-concurrency-x', '{"entries":[]}'::jsonb, 1);
 `;
 psql(setup);
 

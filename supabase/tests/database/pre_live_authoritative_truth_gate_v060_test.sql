@@ -77,13 +77,13 @@ set local role authenticated;
 select is((select ready from public.get_game_authority_status('TEST01')), true, 'valid locked truth is ready');
 reset role;
 select is((select count(*) from public.game_scenario_truth where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'one TEST01 truth exists before start');
-select is((select count(*) from public.authoritative_game_packages), 1::bigint, 'one package exists before start');
+select is((select count(*) from public.authoritative_game_packages where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'one package exists before start');
 set local role authenticated;
 select is((select lifecycle from public.transition_game_lifecycle('TEST01', 'checkin_open', 'live', '50000000-0000-0000-0000-000000000063')), 'live', 'valid locked truth starts game');
 reset role;
 select is((select lifecycle from public.games where code = 'TEST01'), 'live', 'successful start changes lifecycle');
 select is((select count(*) from public.game_scenario_truth where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'start does not create or mutate truth');
-select is((select count(*) from public.authoritative_game_packages), 1::bigint, 'start does not create or mutate package');
+select is((select count(*) from public.authoritative_game_packages where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'start does not create or mutate package');
 select is((select count(*) from public.game_lifecycle_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'successful start has one lifecycle audit');
 
 reset role;

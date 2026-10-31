@@ -1,0 +1,68 @@
+import { execFileSync } from 'node:child_process'
+import { createClient } from '@supabase/supabase-js'
+
+import { createTest02AuthoritativeV2 } from '../src/domain/brain/test02-authoritative-v2.fixture'
+import { provisionTest02AuthoritativeV2 } from '../src/infrastructure/brain/test02-authoritative-v2.provisioning'
+
+const GAME_ID = 'a0000000-0000-0000-0000-000000000051'
+const SCENARIO_VERSION_ID = 'e0000000-0000-0000-0000-000000000016'
+const STAFF_ID = '40000000-0000-0000-0000-000000008390'
+const STAFF_AUTH_ID = '00000000-0000-0000-0000-000000008390'
+const PLAYER_IDS = ['8391', '8392', '8393', '8394', '8395'] as const
+const PASSWORD = 'Isolated-TEST02!'
+
+function runtimeConfig() {
+  const runtime = JSON.parse(execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8' })) as Record<string, string>
+  const apiUrl = runtime.API_URL
+  const port = new URL(apiUrl).port
+  if (process.env.LIAR_ISOLATED_QA !== '1' || port === '54321') throw new Error('TEST02_ISOLATION_REQUIRED')
+  return { apiUrl, publishableKey: runtime.PUBLISHABLE_KEY ?? runtime.ANON_KEY, secretKey: runtime.SECRET_KEY ?? runtime.SERVICE_ROLE_KEY }
+}
+
+async function ensureUser(admin: ReturnType<typeof createClient>, id: string, email: string, isAnonymous: boolean) {
+  const existing = await admin.auth.admin.getUserById(id)
+  if (!existing.error && existing.data.user) return
+  const created = await admin.auth.admin.createUser({ id, email, password: PASSWORD, email_confirm: true, user_metadata: { isolated_fixture: true, is_anonymous: isAnonymous } })
+  if (created.error) throw new Error(`TEST02_USER_CREATE_FAILED: ${created.error.message}`)
+}
+
+async function main() {
+  const { apiUrl, publishableKey, secretKey } = runtimeConfig()
+  const admin = createClient(apiUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+  const staff = createClient(apiUrl, publishableKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+
+  const game = await admin.from('games').select('id,code').eq('id', GAME_ID).eq('code', 'TEST02').maybeSingle()
+  if (game.error || !game.data) throw new Error('TEST02_GAME_MISSING')
+  const existingPlayers = await admin.from('players').select('id').eq('game_id', GAME_ID)
+  const existingPackage = await admin.from('authoritative_game_packages').select('id').eq('game_id', GAME_ID).maybeSingle()
+  const existingTruth = await admin.from('game_scenario_truth').select('id').eq('game_id', GAME_ID).maybeSingle()
+  if (existingPlayers.data?.length || existingPackage.data || existingTruth.data) throw new Error('TEST02_ISOLATED_FIXTURE_NOT_EMPTY')
+
+  await ensureUser(admin, STAFF_AUTH_ID, 'isolated-test02-staff@example.test', false)
+  for (const id of PLAYER_IDS) await ensureUser(admin, `00000000-0000-0000-0000-00000000${id}`, `isolated-test02-${id}@example.test`, true)
+  const staffRow = await admin.from('staff_members').upsert({ id: STAFF_ID, auth_user_id: STAFF_AUTH_ID, display_name: 'Isolated TEST02 Staff', active: true })
+  if (staffRow.error) throw new Error(`TEST02_STAFF_FAILED: ${staffRow.error.message}`)
+
+  const tables = await admin.from('game_tables').select('id,table_number').eq('game_id', GAME_ID).order('table_number')
+  if (tables.error || !tables.data || tables.data.length < 2) throw new Error('TEST02_TABLES_MISSING')
+  const players = PLAYER_IDS.map((suffix, index) => ({
+    id: `20000000-0000-0000-0000-00000000${suffix}`,
+    game_id: GAME_ID,
+    auth_user_id: `00000000-0000-0000-0000-00000000${suffix}`,
+    table_id: tables.data[index < 2 ? 0 : 1]!.id,
+    seat_number: index < 2 ? index + 1 : index - 1,
+    nickname: `TEST02 ${index + 1}`,
+  }))
+  const roster = await admin.from('players').insert(players)
+  if (roster.error) throw new Error(`TEST02_ROSTER_FAILED: ${roster.error.message}`)
+  const archive = await admin.from('game_postgame_archives').insert({ game_id: GAME_ID, run_number: 1, snapshot: {} })
+  if (archive.error) throw new Error(`TEST02_ARCHIVE_FAILED: ${archive.error.message}`)
+
+  const signedIn = await staff.auth.signInWithPassword({ email: 'isolated-test02-staff@example.test', password: PASSWORD })
+  if (signedIn.error) throw new Error(`TEST02_STAFF_LOGIN_FAILED: ${signedIn.error.message}`)
+  const authority = createTest02AuthoritativeV2(GAME_ID, { liar: players[0]!.id, accomplice: players[1]!.id, scapegoat: players[2]!.id, investigator: players[3]!.id })
+  await provisionTest02AuthoritativeV2({ client: staff as never, supabaseUrl: apiUrl, environment: 'development', qaEnabled: '1', gameId: GAME_ID, scenarioVersionId: SCENARIO_VERSION_ID, packageValue: authority.package, catalog: authority.catalog, missionBlueprint: authority.missionBlueprint })
+  console.log('TEST02 isolated fixture ready')
+}
+
+main().catch((error) => { console.error(error); process.exit(1) })

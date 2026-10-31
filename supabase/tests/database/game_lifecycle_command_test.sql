@@ -44,11 +44,15 @@ select throws_ok($$select * from public.transition_game_lifecycle('MISSING', 'ch
 select throws_ok($$select * from public.transition_game_lifecycle('TEST01', 'checkin_open', 'unknown', '50000000-0000-0000-0000-000000000046')$$, 'P0001', 'INVALID_LIFECYCLE', 'invalid lifecycle rejected');
 select throws_ok($$select * from public.transition_game_lifecycle('TEST01', 'checkin_open', 'completed', '50000000-0000-0000-0000-000000000047')$$, 'P0001', 'INVALID_TRANSITION', 'invalid transition rejected');
 
+reset role;
+insert into public.players (id, game_id, auth_user_id, nickname) values ('20000000-0000-0000-0000-000000000041', 'a0000000-0000-0000-0000-000000000050', '00000000-0000-0000-0000-000000000043', 'Lifecycle Player');
+\ir test01_ready_authority.inc
+set local role authenticated;
 select is((select lifecycle from public.transition_game_lifecycle(' test01 ', 'checkin_open', 'live', '50000000-0000-0000-0000-000000000048')), 'live', 'valid transition succeeds');
 reset role;
 select is((select lifecycle from public.games where code = 'TEST01'), 'live', 'game lifecycle changes once');
-select is((select count(*) from public.game_lifecycle_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'one audit row is created');
-select is((select staff_member_id from public.game_lifecycle_commands), '40000000-0000-0000-0000-000000000041'::uuid, 'audit identifies active Staff');
+select is((select count(*) from public.game_lifecycle_commands where game_id = 'a0000000-0000-0000-0000-000000000050' and game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'one audit row is created');
+select is((select staff_member_id from public.game_lifecycle_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), '40000000-0000-0000-0000-000000000041'::uuid, 'audit identifies active Staff');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000041', true);
@@ -56,12 +60,12 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select throws_ok($$select * from public.transition_game_lifecycle('TEST01', 'checkin_open', 'paused', '50000000-0000-0000-0000-000000000049')$$, 'P0001', 'STALE_GAME_STATE', 'stale state rejected');
 reset role;
 select is((select lifecycle from public.games where code = 'TEST01'), 'live', 'stale command does not mutate');
-select is((select count(*) from public.game_lifecycle_commands), 1::bigint, 'stale command creates no audit row');
+select is((select count(*) from public.game_lifecycle_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'stale command creates no audit row');
 
 set local role authenticated;
 select is((select lifecycle from public.transition_game_lifecycle('TEST01', 'checkin_open', 'live', '50000000-0000-0000-0000-000000000048')), 'live', 'identical retry returns established result');
 reset role;
-select is((select count(*) from public.game_lifecycle_commands), 1::bigint, 'identical retry creates no second audit row');
+select is((select count(*) from public.game_lifecycle_commands where game_id = 'a0000000-0000-0000-0000-000000000050'), 1::bigint, 'identical retry creates no second audit row');
 
 set local role authenticated;
 select throws_ok($$select * from public.transition_game_lifecycle('TEST01', 'checkin_open', 'paused', '50000000-0000-0000-0000-000000000048')$$, 'P0001', 'CONFLICT', 'incompatible command reuse rejected');

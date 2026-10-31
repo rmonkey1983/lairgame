@@ -20,6 +20,7 @@ insert into public.players(id,game_id,auth_user_id,table_id,seat_number,nickname
   ('20000000-0000-0000-0000-000000000982','a0000000-0000-0000-0000-000000000050','00000000-0000-0000-0000-000000000983','b0000000-0000-0000-0000-000000000052',1,'Other Player');
 
 reset role;
+update public.games set lifecycle = 'live', narrative_phase = 'pressure' where code = 'TEST01';
 insert into public.brain_regia_proposals(session_id,proposal_id,source_proposal_id,control_mode,status,command_type,payload)
 values ('a0000000-0000-0000-0000-000000000050','execution-proposal-1','director-1','SUGGEST','EXECUTED','CHECK_PLAYER','{"commandType":"CHECK_PLAYER","scope":{"type":"PLAYER","playerId":"20000000-0000-0000-0000-000000000981"},"missionProposal":{"missionId":"mission-delivery-1","type":"QUESTION_PLAYER","playerId":"20000000-0000-0000-0000-000000000981","targetPlayerId":"20000000-0000-0000-0000-000000000982","phase":"DOUBT","status":"PROPOSED","exposureLevel":"medium"}}');
 insert into public.brain_missions(mission_id,session_id,source_proposal_id,player_id,target_player_id,mission_type,phase,status)

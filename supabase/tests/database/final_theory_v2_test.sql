@@ -15,7 +15,7 @@ insert into auth.users(id,aud,role,email,is_anonymous) values
  ('00000000-0000-0000-0000-000000000743','authenticated','authenticated','v074-staff@example.test',false);
 insert into public.staff_members(id,auth_user_id,display_name,active) values ('40000000-0000-0000-0000-000000000743','00000000-0000-0000-0000-000000000743','v074 staff',true);
 insert into public.events(id,name,status) values ('e0000000-0000-0000-0000-000000000074','v074 event','scheduled');
-insert into public.games(id,event_id,code,lifecycle,narrative_phase,scenario_version_id) values ('a0000000-0000-0000-0000-000000000074','e0000000-0000-0000-0000-000000000074','V074','live','final_vote','e0000000-0000-0000-0000-000000000015');
+insert into public.games(id,event_id,code,lifecycle,narrative_phase,scenario_version_id,final_vote_contract) values ('a0000000-0000-0000-0000-000000000074','e0000000-0000-0000-0000-000000000074','V074','live','final_vote','e0000000-0000-0000-0000-000000000015','final_theory_v2');
 insert into public.game_tables(id,game_id,table_number,label) values ('b0000000-0000-0000-0000-000000000074','a0000000-0000-0000-0000-000000000074',1,'v074 table');
 insert into public.players(id,game_id,auth_user_id,table_id,seat_number,nickname) values
  ('20000000-0000-0000-0000-000000000741','a0000000-0000-0000-0000-000000000074','00000000-0000-0000-0000-000000000741','b0000000-0000-0000-0000-000000000074',1,'One'),
@@ -48,27 +48,39 @@ select throws_ok($$select * from public.submit_final_theory_v2('V074','20000000-
 select is((select revision from public.load_my_final_theory_v2('V074')),1,'own V2 theory reloads at revision one');
 reset role;
 select is((select count(*) from public.game_final_theory_v2_history where game_id='a0000000-0000-0000-0000-000000000074'),1::bigint,'history contains one immutable submission');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000742',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000742","role":"authenticated","is_anonymous":true}',true);
+select * from public.submit_final_theory_v2('V074','20000000-0000-0000-0000-000000000742','WHAT_OK','WHY_OK');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000744',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000744","role":"authenticated","is_anonymous":true}',true);
+select * from public.submit_final_theory_v2('V074','20000000-0000-0000-0000-000000000742','WHAT_OK','WHY_OK');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000745',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000745","role":"authenticated","is_anonymous":true}',true);
+select * from public.submit_final_theory_v2('V074','20000000-0000-0000-0000-000000000742','WHAT_OK','WHY_OK');
+reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000741',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000741","role":"authenticated","is_anonymous":true}',true);
 select is((select count(*) from public.load_my_final_theory_v2('V074')),1::bigint,'own projection returns one row');
 reset role;
-select is((select count(*) from public.game_final_theories_v2 where game_id='a0000000-0000-0000-0000-000000000074'),1::bigint,'one current theory exists');
+select is((select count(*) from public.game_final_theories_v2 where game_id='a0000000-0000-0000-0000-000000000074'),4::bigint,'one current theory exists per eligible Player');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000742',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000742","role":"authenticated","is_anonymous":true}',true);
-select is((select who_player_id from public.load_my_final_theory_v2('V074')),null::uuid,'Player projection contains only the caller own theory');
+select is((select who_player_id from public.load_my_final_theory_v2('V074')),'20000000-0000-0000-0000-000000000742'::uuid,'Player projection contains only the caller own theory');
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000743',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000743","role":"authenticated","is_anonymous":false}',true);
-select is((select submitted from public.load_staff_final_vote_progress('V074')),1,'Regia progress counts V2 theories');
-select is((select dimensions_correct from public.load_staff_final_theory_v2_results('V074')),3,'Staff evaluation preserves three dimensions');
-select is((select locked from public.load_staff_final_theory_v2_results('V074')),false,'correctness is Staff-only before lock');
+select is((select submitted from public.load_staff_final_vote_progress('V074')),4,'Regia progress counts V2 theories');
+select is((select max(dimensions_correct) from public.load_staff_final_theory_v2_results('V074')),3,'Staff evaluation preserves three dimensions');
+select is((select bool_and(not locked) from public.load_staff_final_theory_v2_results('V074')),true,'correctness is Staff-only before lock');
 select * from public.transition_game_narrative_phase('V074','final_vote','reveal','10000000-0000-0000-0000-000000000741'::uuid);
-select is((select locked from public.load_staff_final_theory_v2_results('V074')),true,'phase boundary locks V2 theory');
+select is((select bool_and(locked) from public.load_staff_final_theory_v2_results('V074')),true,'phase boundary locks V2 theory');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000741',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000741","role":"authenticated","is_anonymous":true}',true);
 select is((select source_kind from public.load_my_final_reveal('V074')), 'BBL_SCENARIO', 'Player reveal uses the V2 projection');
@@ -94,9 +106,9 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000742',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000742","role":"authenticated","is_anonymous":true}',true);
-select is((select theory_submitted from public.load_my_final_reveal('V074')), false, 'no-theory Player gets a reveal');
-select is((select theory_dimensions_correct from public.load_my_final_reveal('V074')), null::integer, 'no-theory Player gets no synthetic result');
-select is((select reveal_narrative is not null from public.load_my_final_reveal('V074')), true, 'canonical narrative remains available without theory');
+select is((select theory_submitted from public.load_my_final_reveal('V074')), true, 'theory Player gets a reveal');
+select is((select theory_dimensions_correct from public.load_my_final_reveal('V074')), 3, 'theory Player gets evaluated result');
+select is((select reveal_narrative is not null from public.load_my_final_reveal('V074')), true, 'canonical narrative remains available after complete theory vote');
 reset role;
 
 select * from finish();

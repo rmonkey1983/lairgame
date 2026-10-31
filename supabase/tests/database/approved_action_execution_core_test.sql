@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(24);
 
 select ok(to_regclass('public.brain_missions') is not null, 'Mission runtime table exists');
 select ok(to_regclass('public.brain_proposal_executions') is not null, 'Execution audit table exists');
@@ -28,16 +28,26 @@ select * from public.save_brain_regia_proposal(
 select is((select reason from public.execute_approved_regia_proposal('a0000000-0000-0000-0000-000000000050','missing-proposal')),'PROPOSAL_NOT_FOUND','missing proposal fails safely');
 select is((select action from public.execute_approved_regia_proposal('a0000000-0000-0000-0000-000000000050','execution-proposal-1')),'ACTIVATE_MISSION','approved mission executes');
 reset role;
-select is((select count(*) from public.brain_missions where mission_id='mission-execution-1'),1::bigint,'one mission is persisted');
-select is((select status from public.brain_regia_proposals where proposal_id='execution-proposal-1'),'EXECUTED','proposal becomes executed');
-select is((select status from public.brain_proposal_executions where proposal_id='execution-proposal-1'),'EXECUTED','execution audit is terminal');
+select is((select count(*) from public.brain_missions where session_id = 'a0000000-0000-0000-0000-000000000050' and mission_id='mission-execution-1'),1::bigint,'one mission is persisted');
+select is((select status from public.brain_regia_proposals where session_id = 'a0000000-0000-0000-0000-000000000050' and proposal_id='execution-proposal-1'),'EXECUTED','proposal becomes executed');
+select is((select status from public.brain_proposal_executions where session_id = 'a0000000-0000-0000-0000-000000000050' and proposal_id='execution-proposal-1'),'EXECUTED','execution audit is terminal');
 set local role authenticated;
 select is((select execution_id from public.execute_approved_regia_proposal('a0000000-0000-0000-0000-000000000050','execution-proposal-1')),'execution:a0000000-0000-0000-0000-000000000050:execution-proposal-1','retry returns same execution');
 reset role;
-select is((select count(*) from public.brain_missions where mission_id='mission-execution-1'),1::bigint,'retry does not duplicate mission');
-select is((select count(*) from public.brain_proposal_executions where proposal_id='execution-proposal-1'),1::bigint,'retry does not duplicate audit');
+select is((select count(*) from public.brain_missions where session_id = 'a0000000-0000-0000-0000-000000000050' and mission_id='mission-execution-1'),1::bigint,'retry does not duplicate mission');
+select is((select count(*) from public.brain_proposal_executions where session_id = 'a0000000-0000-0000-0000-000000000050' and proposal_id='execution-proposal-1'),1::bigint,'retry does not duplicate audit');
 set local role authenticated;
 select is((select reason from public.execute_approved_regia_proposal('a0000000-0000-0000-0000-000000000050','execution-proposal-1'))::text,null::text,'executed retry is successful');
+
+select * from public.save_brain_regia_proposal(
+  'a0000000-0000-0000-0000-000000000050','execution-proposal-failure','director-execution-failure','SUGGEST','APPROVED','CHECK_PLAYER',
+  '{"commandType":"CHECK_PLAYER","scope":{"type":"PLAYER","playerId":"20000000-0000-0000-0000-000000000991"},"missionProposal":{"missionId":"mission-execution-1","type":"OBSERVE_PLAYER","playerId":"20000000-0000-0000-0000-000000000991","phase":"DOUBT","status":"PROPOSED"}}'::jsonb);
+select is((select reason from public.execute_approved_regia_proposal('a0000000-0000-0000-0000-000000000050','execution-proposal-failure')),'PERSISTENCE_FAILURE','controlled Brain failure returns safe reason');
+reset role;
+select is((select status from public.brain_regia_proposals where session_id='a0000000-0000-0000-0000-000000000050' and proposal_id='execution-proposal-failure'),'EXECUTION_FAILED','failed proposal is persisted for recovery');
+select is((select status from public.brain_proposal_executions where session_id='a0000000-0000-0000-0000-000000000050' and proposal_id='execution-proposal-failure'),'EXECUTION_FAILED','failed execution audit is persisted');
+set local role authenticated;
+select is((select reason from public.execute_approved_regia_proposal('a0000000-0000-0000-0000-000000000050','execution-proposal-failure')),'PERSISTENCE_FAILURE','failed retry is idempotent and does not duplicate');
 
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000992',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000992","role":"authenticated","is_anonymous":true}',true);
@@ -45,7 +55,7 @@ select is((select count(*) from public.load_my_active_missions('a0000000-0000-00
 select throws_ok($$select * from public.load_brain_missions('a0000000-0000-0000-0000-000000000050')$$,'P0001','STAFF_ACCESS_DENIED','Player cannot read Staff mission model');
 
 reset role;
-select is((select count(*) from public.brain_missions),1::bigint,'Mission remains append-only after execution');
-select is((select count(*) from public.brain_proposal_executions),1::bigint,'Execution audit remains singular');
+select is((select count(*) from public.brain_missions where session_id = 'a0000000-0000-0000-0000-000000000050'),1::bigint,'Mission remains append-only after execution');
+select is((select count(*) from public.brain_proposal_executions where session_id = 'a0000000-0000-0000-0000-000000000050' and proposal_id='execution-proposal-1'),1::bigint,'Execution audit remains singular per proposal');
 select * from finish();
 rollback;
