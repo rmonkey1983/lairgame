@@ -12,6 +12,7 @@ export type PlayerSafeEvidenceSource = Readonly<{
 }>
 
 export type PlayerSafeEvidenceContent = Readonly<{
+  presentationKind?: 'INFORMATION' | 'DOUBT' | 'PROMPT'
   gameId: string
   playerId: string
   evidenceId: string

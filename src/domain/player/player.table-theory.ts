@@ -4,7 +4,7 @@ import { playerSupabaseClient } from '../../lib/supabase/player-client'
 
 export type TableTheoryCheckpoint = 'CHECKPOINT_1' | 'CHECKPOINT_2'
 export type TableTheoryConfidence = 'LOW' | 'MEDIUM' | 'HIGH'
-export type TableTheoryCandidate = Readonly<{ playerId: string; displayName: string }>
+export type TableTheoryCandidate = Readonly<{ playerId: string; displayName: string; avatarPath?: string | null }>
 export type TableTheoryEntry = Readonly<{
   id: string
   gameId: string
@@ -46,7 +46,7 @@ export async function loadMyTableTheoryCandidates(gameCode: string): Promise<Res
   if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
   const { data, error } = await playerSupabaseClient.rpc('load_my_table_theory_candidates', { game_code: gameCode })
   if (error) { logger.warn('Table theory candidates load failed', { cause: error }); return mapError(error) }
-  return ok((data ?? []).map((row) => ({ playerId: row.player_id, displayName: row.display_name })))
+  return ok((data ?? []).map((row) => ({ playerId: row.player_id, displayName: row.display_name, avatarPath: null })))
 }
 
 export async function loadMyTableTheory(gameCode: string): Promise<Result<TableTheoryEntry[]>> {

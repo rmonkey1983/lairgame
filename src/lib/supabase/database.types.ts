@@ -1146,6 +1146,7 @@ export type Database = {
           created_at: string
           event_id: string
           final_vote_locked_at: string | null
+          final_vote_contract: string
           id: string
           lifecycle: string
           narrative_phase: string
@@ -1158,6 +1159,7 @@ export type Database = {
           created_at?: string
           event_id: string
           final_vote_locked_at?: string | null
+          final_vote_contract?: string
           id?: string
           lifecycle?: string
           narrative_phase?: string
@@ -1170,6 +1172,7 @@ export type Database = {
           created_at?: string
           event_id?: string
           final_vote_locked_at?: string | null
+          final_vote_contract?: string
           id?: string
           lifecycle?: string
           narrative_phase?: string
@@ -1510,6 +1513,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      complete_game_and_reset: {
+        Args: { command_id: string; game_code: string }
+        Returns: {
+          archive_id: string
+          command_id: string
+          completed_at: string
+          game_code: string
+          game_id: string
+          lifecycle: string
+          narrative_phase: string
+          run_number: number
+          avatar_paths: string[]
+        }[]
+      }
       acknowledge_my_mission: {
         Args: { game_code: string; mission_id: string }
         Returns: {
@@ -1610,6 +1627,30 @@ export type Database = {
           game_id: string
           player_count: number
         }[]
+      }
+      advance_role_selection: {
+        Args: { command_id: string; game_code: string }
+        Returns: { attempt_count: number; role: string; session_id: string; status: string }[]
+      }
+      get_my_role_offer: {
+        Args: { game_code: string }
+        Returns: { expires_at: string; offer_id: string; offered_at: string; role: string; server_now: string; status: string }[]
+      }
+      get_my_role_partner: {
+        Args: { game_code: string }
+        Returns: { partner_name: string }[]
+      }
+      get_role_selection_status: {
+        Args: { game_code: string }
+        Returns: { attempt_count: number; blocked_reason: string; selection_role: string; incomplete_profiles: number; pending_expires_at: string; session_id: string; status: string }[]
+      }
+      respond_to_my_role_offer: {
+        Args: { command_id: string; decision: string; game_code: string; offer_id: string }
+        Returns: { decided_at: string; offer_id: string; status: string }[]
+      }
+      start_role_selection: {
+        Args: { command_id: string; game_code: string }
+        Returns: { attempt_count: number; role: string; session_id: string; status: string }[]
       }
       execute_approved_regia_proposal: {
         Args: { proposal_id: string; session_id: string }
@@ -2057,6 +2098,15 @@ export type Database = {
           player_id: string
         }[]
       }
+      load_my_player_avatars: {
+        Args: { game_code: string }
+        Returns: {
+          avatar_path: string | null
+          display_name: string
+          player_id: string
+          table_number: number | null
+        }[]
+      }
       load_my_simplified_reveal_aggregates: {
         Args: { game_code: string }
         Returns: {
@@ -2242,6 +2292,7 @@ export type Database = {
           lifecycle: string
           narrative_phase: string
           reset_at: string
+          avatar_paths: string[]
         }[]
       }
       resolve_my_player_safe_evidence_content: {
@@ -2485,6 +2536,15 @@ export type Database = {
           participation_level: string
           player_id: string
           social_style: string
+          updated_at: string
+        }[]
+      }
+      save_my_player_avatar: {
+        Args: { avatar_path: string; game_code: string }
+        Returns: {
+          avatar_path: string
+          game_id: string
+          player_id: string
           updated_at: string
         }[]
       }

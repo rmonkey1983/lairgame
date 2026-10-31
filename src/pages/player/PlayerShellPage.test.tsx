@@ -17,14 +17,19 @@ const submitFinalVote = vi.hoisted(() => vi.fn())
 const loadTableTheory = vi.hoisted(() => vi.fn())
 const loadTableTheoryCandidates = vi.hoisted(() => vi.fn())
 const loadPlayerFeedback = vi.hoisted(() => vi.fn())
+const loadPlayerAvatars = vi.hoisted(() => vi.fn())
+const getPlayerAvatarSignedUrl = vi.hoisted(() => vi.fn())
+const getMyRoleOffer = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true, value: null })))
 vi.mock('../../domain/player/player.state', () => ({ getMyPlayerState: getState, isPlayerNotJoined: (result: { ok: boolean; error?: { code?: string } }) => !result.ok && result.error?.code === 'PLAYER_NOT_JOINED' }))
 vi.mock('../../domain/player/player.realtime', () => ({ subscribeToPlayerGameState: subscribe }))
 vi.mock('../../domain/player/player.role', () => ({ acknowledgeMyRole: acknowledge }))
+vi.mock('../../domain/player/player.role-selection', () => ({ getMyRoleOffer, getMyRolePartner: vi.fn().mockResolvedValue({ ok: true, value: null }), respondToMyRoleOffer: vi.fn() }))
 vi.mock('../../domain/player/player.missions', () => ({ loadMyActiveMissions: loadMissions, getPlayerMissionInstruction: (mission: { type: string; target?: { displayName: string } }) => `${mission.type} ${mission.target?.displayName ?? ''}`.trim() }))
 vi.mock('../../domain/player/player.final-vote', () => ({ loadMyFinalVoteCandidates: loadFinalVoteCandidates, loadMyFinalVote: loadFinalVote, submitMyFinalVote: submitFinalVote }))
 vi.mock('../../domain/player/player.reveal', () => ({ loadMyFinalReveal: loadReveal, loadMySimplifiedRevealAggregates: loadRevealAggregates, loadMySimplifiedRevealKeyEvidence: loadRevealKeyEvidence }))
 vi.mock('../../domain/player/player.table-theory', () => ({ loadMyTableTheory: loadTableTheory, loadMyTableTheoryCandidates: loadTableTheoryCandidates, submitMyTableTheory: vi.fn() }))
 vi.mock('../../domain/player/player.feedback', () => ({ loadMyPlayerFeedback: loadPlayerFeedback, saveMyPlayerFeedback: vi.fn() }))
+vi.mock('../../domain/player/player.avatar', () => ({ loadMyPlayerAvatars: loadPlayerAvatars, getPlayerAvatarSignedUrl }))
 
 function renderShell() {
   return render(<MemoryRouter initialEntries={['/play/JOIN-ONE/session']}><Routes><Route path="/play/:gameCode/session" element={<PlayerShellPage />} /><Route path="/play/:gameCode" element={<p>join route</p>} /></Routes></MemoryRouter>)
@@ -54,6 +59,10 @@ beforeEach(() => {
   loadTableTheoryCandidates.mockResolvedValue({ ok: true, value: [] })
   loadPlayerFeedback.mockReset()
   loadPlayerFeedback.mockResolvedValue({ ok: true, value: null })
+  loadPlayerAvatars.mockReset()
+  loadPlayerAvatars.mockResolvedValue({ ok: true, value: [] })
+  getPlayerAvatarSignedUrl.mockReset()
+  getPlayerAvatarSignedUrl.mockResolvedValue(null)
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
@@ -62,8 +71,43 @@ describe('PlayerShellPage', () => {
     getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Player', table_number: 3, seat_number: 1, role: null } })
     renderShell()
     expect(await screen.findByText('Sei dentro.')).toBeInTheDocument()
+    expect(document.querySelector('.player-app-shell')).toHaveClass('player-lobby')
     expect(screen.getByText('Player')).toBeInTheDocument()
     expect(screen.getByText('Tavolo 3 · Posto 1')).toBeInTheDocument()
+  })
+
+  it('renders the current player avatar and does not add a redundant Eye icon', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Player', table_number: 3, seat_number: 1, role: null } })
+    loadPlayerAvatars.mockResolvedValue({ ok: true, value: [{ playerId: 'player-1', displayName: 'Player', tableNumber: 3, avatarPath: 'game-1/player-1/avatar.webp' }] })
+    getPlayerAvatarSignedUrl.mockResolvedValue('https://example.test/player.webp')
+    renderShell()
+    expect(await screen.findByAltText('')).toHaveAttribute('src', 'https://example.test/player.webp')
+    expect(document.querySelector('.player-app-phase')).toHaveTextContent('In attesa della Regia')
+    expect(document.querySelector('.player-app-phase-icon')).not.toBeInTheDocument()
+  })
+
+  it('uses the nickname initial when the current player has no avatar', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Sara', table_number: 3, seat_number: 1, role: null } })
+    renderShell()
+    expect(await screen.findByText('S')).toBeInTheDocument()
+    expect(document.querySelector('.player-avatar img')).not.toBeInTheDocument()
+  })
+
+  it('keeps the same header avatar while the session phase changes', async () => {
+    getState
+      .mockResolvedValueOnce({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Player', table_number: 3, seat_number: 1, role: null } })
+      .mockResolvedValueOnce({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'discovery', nickname: 'Player', table_number: 3, seat_number: 1, role: 'investigator', discovery_title: 'Scoperta' } })
+    loadPlayerAvatars.mockResolvedValue({ ok: true, value: [{ playerId: 'player-1', displayName: 'Player', tableNumber: 3, avatarPath: 'game-1/player-1/avatar.webp' }] })
+    getPlayerAvatarSignedUrl.mockResolvedValue('https://example.test/player.webp')
+    let wakeUp!: () => void
+    subscribe.mockImplementationOnce((...args: unknown[]) => { wakeUp = args[1] as () => void; return vi.fn() })
+    renderShell()
+    await waitFor(() => expect(document.querySelector('.player-app-phase')).toHaveTextContent('In attesa della Regia'))
+    expect(loadPlayerAvatars).toHaveBeenCalledTimes(1)
+    wakeUp()
+    await waitFor(() => expect(document.querySelector('.player-app-phase')).toHaveTextContent('Scoperta'))
+    expect(loadPlayerAvatars).toHaveBeenCalledTimes(1)
+    expect(screen.getByAltText('')).toHaveAttribute('src', 'https://example.test/player.webp')
   })
 
   it('shows the private role after role reveal and refetches on the game wake-up', async () => {
@@ -73,7 +117,7 @@ describe('PlayerShellPage', () => {
     let wakeUp!: () => void
     subscribe.mockImplementationOnce((...args: unknown[]) => { wakeUp = args[1] as () => void; return vi.fn() })
     renderShell()
-    expect(await screen.findByText('Attendi l’inizio.')).toBeInTheDocument()
+    expect(await screen.findByText('In attesa dell’inizio.')).toBeInTheDocument()
     wakeUp()
     expect(await screen.findByText('Investigatore')).toBeInTheDocument()
     expect(subscribe).toHaveBeenCalledWith('game-1', expect.any(Function))
@@ -119,12 +163,13 @@ describe('PlayerShellPage', () => {
     let wakeUp!: () => void
     subscribe.mockImplementationOnce((...args: unknown[]) => { wakeUp = args[1] as () => void; return vi.fn() })
     renderShell()
-    expect(await screen.findByText('Nessuna missione attiva.')).toBeInTheDocument()
+    expect(screen.queryByText('Nessuna missione attiva.')).not.toBeInTheDocument()
+    await waitFor(() => expect(wakeUp).toBeTypeOf('function'))
     wakeUp()
     expect(await screen.findByText('QUESTION_PLAYER Luana')).toBeInTheDocument()
     expect(screen.getByText('Obiettivo: Luana')).toBeInTheDocument()
     expect(screen.queryByText('P12')).not.toBeInTheDocument()
-    expect(screen.getByText('Fase: DOUBT')).toBeInTheDocument()
+    expect(screen.queryByText('Fase: DOUBT')).not.toBeInTheDocument()
   })
 
   it('moves from briefing to the Discovery cue without showing stale content', async () => {
@@ -167,15 +212,18 @@ describe('PlayerShellPage', () => {
     expect(await screen.findByRole('heading', { name: 'Mettete sotto pressione' })).toBeInTheDocument()
     expect(screen.getByText('Tavolo 3')).toBeInTheDocument()
     expect(screen.getByText('La domanda scomoda')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Mettete sotto pressione' }).closest('.player-narrative-card')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Tavolo 3' }).closest('.player-pressure-route')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /rispondi/i })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { name: 'I tuoi indizi' }).length).toBeGreaterThan(0)
   })
 
   it('keeps Final Vote as the Player decision even when legacy Final Theory exists', async () => {
     getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'final_vote', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator' } })
     loadFinalVoteCandidates.mockResolvedValue({ ok: true, value: [{ player_id: 'p2', display_name: 'Ada' }] })
     renderShell()
-    expect(await screen.findByRole('heading', { name: 'Chi credi sia il Bugiardo?' })).toBeInTheDocument()
-    expect(await screen.findByText('Quanto sei sicuro?')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'È il momento.' })).toBeInTheDocument()
+    expect(await screen.findByText('Quanto siete sicuri?')).toBeInTheDocument()
     expect(screen.queryByText(/ricostruisci|COSA|PERCHÉ/)).not.toBeInTheDocument()
   })
 
@@ -183,8 +231,8 @@ describe('PlayerShellPage', () => {
     getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'deliberation', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator', clue_title: 'Il bicchiere', clue_body: 'Un bicchiere è stato spostato.' } })
     renderShell()
     expect(await screen.findByText('Segui la Regia')).toBeInTheDocument()
-    expect(screen.getByText('Frammento del tavolo')).toBeInTheDocument()
-    expect(screen.getByText('Un bicchiere è stato spostato.')).toBeInTheDocument()
+    expect(screen.queryByText('Frammento del tavolo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Un bicchiere è stato spostato.')).not.toBeInTheDocument()
     expect(loadReveal).not.toHaveBeenCalled()
   })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignRoles, scorePlayerForRole, scoreRoleCombination, validateRoleAssignmentInput } from './brain.roles'
+import { assignRoles, rankSmartRoleCandidates, scorePlayerForRole, scoreRoleCombination, validateRoleAssignmentInput } from './brain.roles'
 import { derivePlayerGameProfile } from './brain.profile'
 import type { MatchedTable } from './brain.matching'
 import type { PlayerGameProfile } from './brain.types'
@@ -22,6 +22,16 @@ const tables = [table('table-1', ['p1', 'p3']), table('table-2', ['p2', 'p4'])]
 const input = { players, tables, config: { liarCount: 1, accompliceCount: 1, scapegoatCount: 1 } }
 
 describe('Role Assignment Engine v0.4', () => {
+  it('ranks consent candidates stably and excludes declined or expired candidates', () => {
+    const candidates = [{ player: player('p1', 'breaks_ice', 'high', 'high'), tableId: 't1', declinedOrExpired: true }, { player: player('p2', 'breaks_ice', 'high', 'high'), tableId: 't1' }, { player: player('p3', 'observes_first', 'low', 'low'), tableId: 't1' }]
+    expect(rankSmartRoleCandidates(candidates, 'LIAR', 'run-1').map((candidate) => candidate.player.playerId)).toEqual(['p2', 'p3'])
+    expect(rankSmartRoleCandidates(candidates, 'LIAR', 'run-1')).toEqual(rankSmartRoleCandidates(candidates, 'LIAR', 'run-1'))
+  })
+
+  it('limits accomplice candidates to the liar table and excludes the liar', () => {
+    const candidates = [{ player: player('liar', 'breaks_ice'), tableId: 't1' }, { player: player('same', 'warms_up'), tableId: 't1' }, { player: player('other', 'breaks_ice'), tableId: 't2' }]
+    expect(rankSmartRoleCandidates(candidates, 'ACCOMPLICE', 'run-1', 'liar', 't1').map((candidate) => candidate.player.playerId)).toEqual(['same'])
+  })
   it('is deterministic and assigns every role exactly as configured', () => {
     const first = assignRoles(input)
     expect(assignRoles(input)).toEqual(first)

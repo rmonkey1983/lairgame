@@ -22,6 +22,10 @@ describe('PlayerEntryPage', () => {
   it('does not create anonymous auth on page load', () => {
     renderEntry()
     expect(mocks.join).not.toHaveBeenCalled()
+    expect(screen.queryByText('Player entry / Check-in')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Entra nella partita' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Codice partita')).not.toBeInTheDocument()
+    expect(screen.queryByText('JOIN-ONE')).not.toBeInTheDocument()
   })
 
   it('validates fields and starts auth only after valid submit', async () => {

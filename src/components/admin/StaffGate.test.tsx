@@ -10,7 +10,7 @@ function renderGate(path = '/admin/games') {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route element={<StaffGate />}><Route path="/admin/games" element={<p>authorized content</p>} /><Route path="/admin/games/:gameCode/liar-brain" element={<p>brain authorized content</p>} /></Route><Route path="/admin/login" element={<p>login content</p>} /></Routes></MemoryRouter>)
 }
 
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers() })
 
 describe('StaffGate', () => {
   it('fails closed when hydration never resolves', async () => {
@@ -27,6 +27,17 @@ describe('StaffGate', () => {
     getAccess.mockResolvedValue({ ok: true, value: { staff_member_id: 'staff-1', display_name: 'Staff', active: true } })
     renderGate()
     expect(await screen.findByText('authorized content')).toBeInTheDocument()
+  })
+
+  it('ignores a successful hydration that arrives after the timeout', async () => {
+    vi.useFakeTimers()
+    let resolveAccess!: (value: unknown) => void
+    getAccess.mockReturnValue(new Promise((resolve) => { resolveAccess = resolve }))
+    renderGate()
+    await act(async () => { vi.advanceTimersByTime(10000) })
+    await act(async () => { resolveAccess({ ok: true, value: { staff_member_id: 'staff-1', active: true } }) })
+    expect(screen.getByText('login content')).toBeInTheDocument()
+    expect(screen.queryByText('authorized content')).not.toBeInTheDocument()
   })
 
   it('redirects unauthorized route to login', async () => {

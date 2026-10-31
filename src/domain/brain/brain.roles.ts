@@ -55,6 +55,8 @@ export type RoleCompatibility = {
   reasons: RoleAssignmentReason[]
 }
 
+export type SmartRoleCandidate = { player: PlayerGameProfile; tableId: string; declinedOrExpired?: boolean }
+
 export const ROLE_ASSIGNMENT_WEIGHTS = {
   gameplayCompatibility: 0.5,
   exposureCompatibility: 0.2,
@@ -174,6 +176,12 @@ export function scorePlayerForRole(profile: PlayerGameProfile, role: AssignmentR
   if (role === 'ACCOMPLICE') return scoreAccomplice(profile)
   if (role === 'SCAPEGOAT') return scoreScapegoat(profile)
   return { score: 1, reasons: [{ playerId: profile.playerId, role, code: 'DEFAULT_ROLE', message: 'ruolo investigator di default' }] }
+}
+
+export function rankSmartRoleCandidates(candidates: SmartRoleCandidate[], role: 'LIAR' | 'ACCOMPLICE', runSeed: string, liarPlayerId?: string, liarTableId?: string): SmartRoleCandidate[] {
+  return candidates.filter((candidate) => !candidate.declinedOrExpired)
+    .filter((candidate) => role === 'LIAR' || (candidate.player.playerId !== liarPlayerId && candidate.tableId === liarTableId))
+    .sort((a, b) => scorePlayerForRole(b.player, role).score - scorePlayerForRole(a.player, role).score || `${runSeed}:${a.player.playerId}`.localeCompare(`${runSeed}:${b.player.playerId}`))
 }
 
 function tableForPlayer(playerId: string, tables: MatchedTable[]): MatchedTable | undefined {

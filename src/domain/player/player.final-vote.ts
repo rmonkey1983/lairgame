@@ -3,7 +3,7 @@ import { logger } from '../../lib/logging/logger'
 import { playerSupabaseClient } from '../../lib/supabase/player-client'
 
 export type PlayerFinalVote = { session_id: string; target_player_id: string; confidence: 'LOW' | 'MEDIUM' | 'HIGH' | null; submitted_at: string; updated_at: string }
-export type PlayerFinalVoteCandidate = { player_id: string; display_name: string }
+export type PlayerFinalVoteCandidate = { player_id: string; display_name: string; avatar_path?: string | null }
 
 function mapError(error: { message: string }): Result<never> {
   const safe: Record<string, { code: AppErrorCode; userMessage: string }> = {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PlayerEvidencePanel from './PlayerEvidencePanel'
 
@@ -19,6 +19,38 @@ beforeEach(() => { resolveMine.mockImplementation(async (_game: string, evidence
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('PlayerEvidencePanel', () => {
+  it('uses the game code for the current Player subscription', async () => {
+    listMine.mockResolvedValue([])
+    render(<PlayerEvidencePanel gameId="game-1" gameCode="TEST02" />)
+    await waitFor(() => expect(getJoin).toHaveBeenCalledWith('TEST02'))
+    await waitFor(() => expect(realtime).toHaveBeenCalledWith(client, 'player-a', expect.any(Function)))
+  })
+
+  it('archives INFORMATION and DOUBT, and presents PROMPT once outside the archive', async () => {
+    listMine.mockResolvedValue([delivery('info', 1), delivery('doubt', 2), delivery('prompt', 3)])
+    resolveMine.mockImplementation(async (_game: string, evidenceId: string) => ({ evidenceId, text: evidenceId, presentationKind: evidenceId.endsWith('prompt') ? 'PROMPT' : evidenceId.endsWith('doubt') ? 'DOUBT' : 'INFORMATION' }))
+    const onNew = vi.fn()
+    render(<PlayerEvidencePanel gameId="game-1" gameCode="TEST02" onNewEvidence={onNew} />)
+    await waitFor(() => expect(onNew).toHaveBeenCalledWith({ text: 'evidence-prompt', evidenceId: 'evidence-prompt', presentationKind: 'PROMPT' }))
+    expect(screen.getByText('Dubbio')).toBeInTheDocument()
+    expect(screen.getByText('Indizio')).toBeInTheDocument()
+    expect(screen.getByText('2 indizi raccolti')).toBeInTheDocument()
+    expect(screen.queryByText('evidence-prompt')).not.toBeInTheDocument()
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(onNew).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the subscription mounted while the reading moment hides the archive', async () => {
+    listMine.mockResolvedValue([delivery('d1', 1)])
+    const stop = vi.fn()
+    realtime.mockReturnValue({ subscribe: vi.fn(), stop })
+    const { rerender } = render(<PlayerEvidencePanel gameId="game-1" gameCode="TEST02" />)
+    await screen.findByText('1 indizio raccolto')
+    await waitFor(() => expect(realtime).toHaveBeenCalled())
+    rerender(<PlayerEvidencePanel gameId="game-1" gameCode="TEST02" hidden />)
+    expect(stop).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('heading', { name: 'I tuoi indizi', hidden: true })[0].closest('section')).toHaveAttribute('hidden')
+  })
   it('renders own persisted references and an empty state', async () => {
     listMine.mockResolvedValueOnce([delivery('d2', 2), delivery('d1', 1)])
     render(<PlayerEvidencePanel gameId="game-1" />)

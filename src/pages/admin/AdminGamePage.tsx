@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { RegiaShell } from "../../components/common/ExperienceShell";
 import {
   getAllowedLifecycleTransitions,
@@ -17,8 +17,9 @@ import {
   isStaleNarrativePhaseError,
   transitionGameNarrativePhase,
 } from "../../domain/session/staff.game.phase.command";
-import { assignGameRoles } from "../../domain/session/staff.game.roles.command";
+import { advanceRoleSelection, getRoleSelectionStatus, startRoleSelection, type RoleSelectionStatus } from "../../domain/session/staff.game.role-selection";
 import { resetGameForTesting } from "../../domain/session/staff.game.reset.command";
+import { completeGameAndReset } from "../../domain/session/staff.game.complete.command";
 import { getStaffGameAuthorityStatus } from "../../domain/session/staff.game.authority";
 import {
   getStaffGameOverview,
@@ -97,6 +98,7 @@ function lifecycleActionLabel(from: GameLifecycle, target: GameLifecycle) {
 
 export default function AdminGamePage() {
   const { gameCode } = useParams();
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   const routePage = pathname.split('/').filter(Boolean).at(-1) === gameCode ? 'dashboard' : (pathname.split('/').filter(Boolean).at(-1) ?? 'dashboard');
   const page = routePage === 'liar-brain' ? 'brain' : routePage;
@@ -126,7 +128,9 @@ export default function AdminGamePage() {
   const [commandPending, setCommandPending] = useState(false);
   const [phaseCommandPending, setPhaseCommandPending] = useState(false);
   const [roleCommandPending, setRoleCommandPending] = useState(false);
+  const [roleSelection, setRoleSelection] = useState<RoleSelectionStatus | null>(null);
   const [resetPending, setResetPending] = useState(false);
+  const [resetConfirmationOpen, setResetConfirmationOpen] = useState(false);
   const [evidenceReleasePending, setEvidenceReleasePending] = useState(false);
   const [authorityReady, setAuthorityReady] = useState<boolean | null>(null);
   const loadOverview = useCallback(async () => {
@@ -158,6 +162,12 @@ export default function AdminGamePage() {
     if (r.ok) setRoles(r.value);
     else setError(r.error.userMessage);
     return r;
+  }, [gameCode]);
+  const loadRoleSelection = useCallback(async () => {
+    if (!gameCode) return null;
+    const result = await getRoleSelectionStatus(gameCode);
+    if (result.ok) setRoleSelection(result.value);
+    return result;
   }, [gameCode]);
   const loadClues = useCallback(async () => {
     if (!gameCode) return null;
@@ -221,25 +231,41 @@ export default function AdminGamePage() {
       setOverview(r.value);
       void loadAuthorityStatus();
       setError(null);
-      void Promise.all([loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
+      void Promise.all([loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
       unsubscribe = subscribeToStaffGameState(r.value.id, () => {
-        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
+        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
       });
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadTableTheories, loadPlayerFeedback]);
+  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadRoleSelection, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadTableTheories, loadPlayerFeedback]);
+  useEffect(() => {
+    if (!gameCode || !roleSelection || !['SELECTING_LIAR', 'SELECTING_ACCOMPLICE'].includes(roleSelection.status)) return;
+    const poll = window.setInterval(() => { void advanceRoleSelection(gameCode, crypto.randomUUID()).then(() => Promise.all([loadRoleSelection(), loadRoles()])); }, 2000);
+    return () => window.clearInterval(poll);
+  }, [gameCode, loadRoleSelection, loadRoles, roleSelection]);
   async function handleTransition(target: GameLifecycle) {
     if (!overview || !gameCode || commandPending) return;
-    if (
-      (target === "completed" || target === "aborted") &&
-      !window.confirm(`Confermi: ${lifecycleLabels[target]}?`)
-    )
+    if (target === "completed" && !window.confirm("Vuoi chiudere questa serata?\n\nI dati finali verranno salvati e il game sarà preparato per una nuova serata.\n\nI partecipanti attuali verranno rimossi.")) return;
+    if (target === "aborted" && !window.confirm(`Confermi: ${lifecycleLabels[target]}?`))
       return;
     setCommandPending(true);
     setError(null);
+    if (target === "completed") {
+      const completion = await completeGameAndReset(gameCode, crypto.randomUUID());
+      if (!completion.ok) {
+        setError(completion.error.userMessage);
+        setCommandPending(false);
+        return;
+      }
+      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
+      await loadAuthorityStatus();
+      setNotice("Partita completata. Il game è pronto per una nuova serata.");
+      setCommandPending(false);
+      return;
+    }
     const r = await transitionGameLifecycle({
       gameCode,
       expectedLifecycle: overview.lifecycle as GameLifecycle,
@@ -285,21 +311,23 @@ export default function AdminGamePage() {
     if (!gameCode || roleCommandPending) return;
     setRoleCommandPending(true);
     setError(null);
-    const r = await assignGameRoles(gameCode);
-    await Promise.all([loadOverview(), loadRoles()]);
-    if (r.ok) setNotice("Ruoli assegnati.");
+    const r = await startRoleSelection(gameCode, crypto.randomUUID());
+    await Promise.all([loadOverview(), loadRoles(), loadRoleSelection()]);
+    if (r.ok) setNotice("Selezione consensuale avviata.");
     else setError(r.error.userMessage);
     setRoleCommandPending(false);
   }
   async function handleResetGame() {
     if (!gameCode || resetPending || !overview?.reset_enabled) return;
-    if (!window.confirm("Reset TEST01?\nTutti i partecipanti verranno espulsi dalla partita.\nLo stato del game verrà azzerato e sarà pronto per una nuova partita.")) return;
+    setResetConfirmationOpen(false);
     setResetPending(true);
     setError(null);
     const r = await resetGameForTesting(gameCode);
     if (r.ok) {
-      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress()]);
-      setNotice("Partita resettata.");
+      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
+      await loadAuthorityStatus();
+      setNotice("Partita resettata. Il game è pronto per una nuova serata.");
+      navigate(`/admin/games/${gameCode}`);
     } else setError(r.error.userMessage);
     setResetPending(false);
   }
@@ -310,7 +338,7 @@ export default function AdminGamePage() {
     try {
       const release = await releaseBblScenarioEvidence(gameCode);
       await Promise.all([loadOverview(), loadRoster(), loadClues()]);
-      setNotice(`${release.deliveredCount} frammenti rilasciati per la fase ${release.narrativePhase}.`);
+      setNotice(`${release.deliveredCount} consegne personali registrate dal comando per la fase ${release.narrativePhase}.`);
     } catch (cause) {
       setError(cause instanceof Error && cause.message.includes('RELEASE_FAILED') ? 'Impossibile rilasciare i frammenti in questa fase.' : 'Impossibile rilasciare i frammenti.');
     } finally {
@@ -347,7 +375,7 @@ export default function AdminGamePage() {
   const canAssign =
     overview?.lifecycle === "live" &&
     overview.narrative_phase === "lobby" &&
-    !rolesAssigned;
+    !rolesAssigned && !roleSelection;
   const staffClient = staffSupabaseClient;
   const brainPersistence = useMemo(() => staffClient ? createBrainPersistence(staffClient) : null, [staffClient]);
   const brainConfig = useMemo(() => overview && roster && brainPersistence && staffClient ? {
@@ -443,11 +471,11 @@ export default function AdminGamePage() {
                 <article className="regia-command-panel regia-page-feature"><header className="regia-command-panel-header"><h2 id="experience-controls-title">Controllo esperienza</h2><span>{overview.lifecycle === 'live' ? 'LIVE' : 'STANDBY'}</span></header>
                   <p className="regia-panel-label">Fase narrativa</p><p className="regia-phase-title">{narrativePhaseLabels[overview.narrative_phase as NarrativePhase] ?? overview.narrative_phase}</p>
                   <p className="regia-phase-note">Il server resta autoritativo. Le azioni qui sotto aggiornano solo lo stato consentito per questa partita.</p>
-                  <div className="regia-page-actions">{nextPhase && <button className="action" type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete)} onClick={() => void handlePhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : narrativePhaseActionLabels[overview.narrative_phase as NarrativePhase]}</button>}{canAssign && <button className="action action-secondary" type="button" disabled={roleCommandPending || overview.player_count < 3 || roles === null} onClick={() => void handleAssignRoles()}>{roleCommandPending ? 'Assegnazione…' : 'Assegna ruoli'}</button>}{['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}{allowed.map((target) => { const blocked = target === 'live' && overview.lifecycle === 'checkin_open' && authorityReady !== true; return <button key={target} className="action action-secondary" type="button" disabled={commandPending || blocked} onClick={() => void handleTransition(target)}>{commandPending ? 'Operazione…' : blocked ? 'SCENARIO NON PRONTO' : lifecycleActionLabel(overview.lifecycle as GameLifecycle, target)}</button> })}</div>
+                  <div className="regia-page-actions">{nextPhase && <button className="action" type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete) || (nextPhase === 'reveal' && overview.narrative_phase === 'final_vote' && (!finalVoteProgress || finalVoteProgress.submitted < finalVoteProgress.eligible))} onClick={() => void handlePhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : narrativePhaseActionLabels[overview.narrative_phase as NarrativePhase]}</button>}{canAssign && <button className="action action-secondary" type="button" disabled={roleCommandPending || overview.player_count < 3 || roles === null} onClick={() => void handleAssignRoles()}>{roleCommandPending ? 'Avvio…' : 'Avvia selezione ruoli'}</button>}{['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}{allowed.map((target) => { const blocked = target === 'live' && overview.lifecycle === 'checkin_open' && authorityReady !== true; return <button key={target} className="action action-secondary" type="button" disabled={commandPending || blocked} onClick={() => void handleTransition(target)}>{commandPending ? 'Operazione…' : blocked ? 'SCENARIO NON PRONTO' : lifecycleActionLabel(overview.lifecycle as GameLifecycle, target)}</button> })}</div>
+                  {roleSelection && <p className="regia-action-note" role="status">{roleSelection.status === 'COMPLETED' ? 'Selezione completata' : roleSelection.status === 'BLOCKED' ? 'Nessun candidato disponibile: richiede intervento' : `Selezione in corso: ${roleSelection.selection_role === 'liar' ? 'Bugiardo' : 'Complice'} · In attesa di risposta · ${roleSelection.attempt_count} tentativi`}{roleSelection.incomplete_profiles > 0 ? ` · ${roleSelection.incomplete_profiles} profili incompleti nei tentativi` : ''}</p>}
                   {overview.lifecycle === 'checkin_open' && allowed.includes('live') && authorityReady !== true && <p className="regia-action-note">La verità autoritativa della partita non è disponibile.</p>}
                 </article>
-                {overview.narrative_phase === 'briefing' && overview.briefing_title && <section className="admin-narrative-card" aria-labelledby="experience-briefing-title"><p className="regia-kicker">Briefing</p><h2 id="experience-briefing-title">{overview.briefing_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7">{overview.briefing_body}</p></section>}
-                {overview.narrative_phase === 'discovery' && overview.discovery_title && <section className="admin-narrative-card" aria-labelledby="experience-discovery-title"><p className="regia-kicker">Scoperta</p><h2 id="experience-discovery-title">{overview.discovery_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7">{overview.discovery_body}</p></section>}
+
               </section>}
               {page === 'players' && <section className="regia-command-panel" aria-labelledby="players-page-title"><header className="regia-command-panel-header"><h2 id="players-page-title">Roster giocatori</h2><span>{roster?.length ?? overview.player_count} PRESENTI</span></header>{roster?.length ? <div className="regia-player-table"><div className="regia-player-table-header" aria-hidden="true"><span>Nome</span><span>Tavolo</span><span>Stato</span></div><ul className="regia-player-list">{roster.map((player) => { const role = roles?.find((item) => item.player_id === player.player_id); return <li key={player.player_id}><span className="regia-player-name"><strong>{player.nickname}</strong><small>Tavolo {player.table_number} · Posto {player.seat_number}</small></span><em className={role?.role_acknowledged ? 'is-confirmed' : ''}>{role ? (role.role_acknowledged ? 'Confermato' : 'In attesa') : 'Connesso'}</em></li> })}</ul></div> : <p className="regia-empty-state">Nessun Player connesso.</p>}</section>}
               {page === 'events' && <section className="regia-command-panel" aria-labelledby="events-page-title"><header className="regia-command-panel-header"><h2 id="events-page-title">Eventi e alert</h2><span>{acknowledgementsComplete ? 'STATO' : 'ATTENZIONE'}</span></header>{!roster && <p className="regia-empty-state">Caricamento roster Player in corso.</p>}{rolesAssigned && !acknowledgementsComplete && <ul className="regia-alert-list"><li><span aria-hidden="true">!</span>{acknowledgedCount} / {roles?.length ?? 0} ruoli confermati</li><li><span aria-hidden="true">!</span>{Math.max((roles?.length ?? 0) - acknowledgedCount, 0)} giocatori ancora in attesa</li></ul>}{roster && rolesAssigned && acknowledgementsComplete && <p className="regia-empty-state">Nessuna anomalia operativa rilevata.</p>}</section>}
@@ -566,8 +594,8 @@ export default function AdminGamePage() {
                   {allowed.includes("aborted") && <button className="action action-secondary mt-4 admin-danger-action" type="button" disabled={commandPending} onClick={() => void handleTransition("aborted")}>
                     {commandPending ? "Operazione…" : "Interrompi partita"}
                   </button>}
-                  {overview.reset_enabled && <button className="action action-secondary mt-4" type="button" disabled={resetPending} onClick={() => void handleResetGame()}>
-                    {resetPending ? "Reset in corso…" : "Reset partita test"}
+                  {overview.reset_enabled && <button className="action action-secondary mt-4" type="button" disabled={resetPending} onClick={() => setResetConfirmationOpen(true)}>
+                    {resetPending ? "Reset in corso…" : "Reset partita"}
                   </button>}
                 </details>
               )}
@@ -581,6 +609,19 @@ export default function AdminGamePage() {
                 <BrainRegiaPanel {...brain} onApprove={approveBrainProposal} onReject={rejectBrainProposal} onExecute={executeBrainProposal} pendingProposalId={brainActionPending} />
               </section>}
             </>
+          )}
+          {resetConfirmationOpen && overview?.reset_enabled && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="reset-confirmation-title">
+              <div className="w-full max-w-lg border border-border bg-surface p-6 shadow-2xl">
+                <p className="regia-kicker">Reset partita</p>
+                <h2 id="reset-confirmation-title" className="mt-2 text-2xl font-semibold text-primary">Vuoi resettare questa partita?</h2>
+                <p className="mt-4 leading-7 text-muted">I partecipanti e lo stato della serata corrente verranno rimossi.<br />Il game tornerà pronto per una nuova serata.</p>
+                <div className="mt-6 flex flex-wrap justify-end gap-3">
+                  <button className="action action-secondary" type="button" onClick={() => setResetConfirmationOpen(false)}>ANNULLA</button>
+                  <button className="action" type="button" disabled={resetPending} onClick={() => void handleResetGame()}>RESETTA E PREPARA NUOVA SERATA</button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </div>

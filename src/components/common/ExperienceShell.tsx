@@ -3,8 +3,7 @@ import type { ReactNode } from 'react'
 
 function BrandLockup() {
   return <div className="experience-brand" aria-label="Black Bulls Lab · A Cena Con Il Bugiardo">
-    <p className="experience-brand-name">BLACK BULLS LAB</p>
-    <p className="experience-brand-format">A Cena Con <span>Il Bugiardo</span></p>
+    <img className="experience-official-logo" src="/logo-ufficiale.png" alt="Black Bulls Lab · A Cena Con Il Bugiardo" />
   </div>
 }
 
@@ -26,7 +25,7 @@ function RegiaSidebar({ gameCode }: { gameCode?: string }) {
     ['danger', 'Danger zone', `${base}/danger`],
   ] as const
   return <aside className="regia-sidebar" aria-label="Navigazione Regia">
-    <div className="regia-sidebar-brand"><p>BLACK BULLS LAB</p><strong>A Cena Con <span>Il Bugiardo</span></strong></div>
+    <div className="regia-sidebar-brand"><img className="sidebar-official-logo" src="/logo-ufficiale.png" alt="Black Bulls Lab · A Cena Con Il Bugiardo" /></div>
     <nav className="regia-sidebar-nav">
       <p className="regia-sidebar-label">Command center</p>
       {nav.slice(0, 6).map(([id, label, to]) => <NavLink key={id} end={id === 'dashboard'} to={to}>{label}</NavLink>)}

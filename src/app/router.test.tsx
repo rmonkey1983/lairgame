@@ -11,7 +11,7 @@ describe('foundation routes', () => {
   afterEach(cleanup)
   it('mounts App with BrowserRouter', () => { render(<App />); expect(screen.getByRole('heading', { name: 'Liar System' })).toBeInTheDocument() })
   it('renders home', () => { renderRoute('/'); expect(screen.getByRole('heading', { name: 'Liar System' })).toBeInTheDocument() })
-  it('renders player game code', () => { renderRoute('/play/ABC123'); expect(screen.getByText('ABC123')).toBeInTheDocument() })
+  it('renders the Player entry form for a game route', () => { renderRoute('/play/ABC123'); expect(screen.getByRole('button', { name: 'Entra nel gioco' })).toBeInTheDocument(); expect(screen.getByLabelText('Nickname')).toBeInTheDocument() })
   it('protects admin game context', async () => { renderRoute('/admin/games/ROOM7'); expect(await screen.findByRole('heading', { name: 'Accesso Regia' })).toBeInTheDocument() })
   it('renders not found', () => { renderRoute('/unknown'); expect(screen.getByRole('heading', { name: 'Pagina non trovata' })).toBeInTheDocument() })
   it('shows recovery fallback when a child render fails', () => {

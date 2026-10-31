@@ -1,20 +1,14 @@
 import { useEffect, useState } from 'react'
+import { ArrowRight, CardsThree, MagnifyingGlass, MaskHappy, Scales, UsersThree } from '@phosphor-icons/react'
 
-type IntroSplashProps = Readonly<{
-  onComplete: () => void
-}>
+type IntroSplashProps = Readonly<{ onComplete: () => void }>
 
-const words = [
-  { text: 'BUGIA', x: '9%', y: '18%', dx: '-34px', dy: '-18px', rotate: '-8deg', scale: '.86', delay: '.8s', depth: 'far' },
-  { text: 'VERITÀ', x: '72%', y: '13%', dx: '28px', dy: '-22px', rotate: '7deg', scale: '.7', delay: '1.05s', depth: 'far' },
-  { text: 'SOSPETTO', x: '2%', y: '42%', dx: '-42px', dy: '6px', rotate: '-5deg', scale: '.72', delay: '1.25s', depth: 'near' },
-  { text: 'DUBBIO', x: '75%', y: '34%', dx: '35px', dy: '-4px', rotate: '9deg', scale: '.92', delay: '.9s', depth: 'behind' },
-  { text: 'ALLEANZA', x: '4%', y: '72%', dx: '-25px', dy: '24px', rotate: '-10deg', scale: '.68', delay: '1.45s', depth: 'far' },
-  { text: 'TRADIMENTO', x: '64%', y: '77%', dx: '40px', dy: '30px', rotate: '8deg', scale: '.64', delay: '1.6s', depth: 'far' },
-  { text: 'BLUFF', x: '18%', y: '84%', dx: '-18px', dy: '34px', rotate: '5deg', scale: '.82', delay: '1.1s', depth: 'near' },
-  { text: 'INDIZIO', x: '78%', y: '59%', dx: '34px', dy: '12px', rotate: '-6deg', scale: '.78', delay: '1.3s', depth: 'near' },
-  { text: 'COMPLICE', x: '23%', y: '8%', dx: '-22px', dy: '-28px', rotate: '-4deg', scale: '.58', delay: '1.7s', depth: 'behind' },
-  { text: 'ACCUSA', x: '56%', y: '88%', dx: '20px', dy: '38px', rotate: '-7deg', scale: '.74', delay: '1.5s', depth: 'near' },
+const cards = [
+  { label: 'Bugia', position: 'intro-card-left-top', icon: MaskHappy, description: 'Ciò che non viene detto' },
+  { label: 'Sospetto', position: 'intro-card-left-bottom', icon: MagnifyingGlass, description: 'Cerca il dettaglio' },
+  { label: 'Verità', position: 'intro-card-right-top', icon: Scales, description: 'Ogni storia ha un peso' },
+  { label: 'Bluff', position: 'intro-card-right-middle', icon: CardsThree, description: 'Rischia la tua versione' },
+  { label: 'Complice', position: 'intro-card-right-bottom', icon: UsersThree, description: 'Nessuno gioca da solo' },
 ] as const
 
 export default function IntroSplash({ onComplete }: IntroSplashProps) {
@@ -25,32 +19,17 @@ export default function IntroSplash({ onComplete }: IntroSplashProps) {
     const updateMotionPreference = () => setReducedMotion(mediaQuery?.matches ?? false)
     updateMotionPreference()
     mediaQuery?.addEventListener?.('change', updateMotionPreference)
-    const timer = window.setTimeout(onComplete, mediaQuery?.matches ? 700 : 5000)
-    return () => {
-      window.clearTimeout(timer)
-      mediaQuery?.removeEventListener?.('change', updateMotionPreference)
-    }
-  }, [onComplete])
+    return () => mediaQuery?.removeEventListener?.('change', updateMotionPreference)
+  }, [])
 
   return <div className={`intro-splash ${reducedMotion ? 'is-reduced-motion' : ''}`} role="dialog" aria-label="Introduzione A Cena Con Il Bugiardo">
+    <img className="intro-poster" src="/intro-poster.webp" alt="A Cena Con Il Bugiardo: verità, sospetto, inganno" />
+    <div className="intro-splash-architecture" aria-hidden="true"><span className="intro-arch intro-arch-left" /><span className="intro-arch intro-arch-right" /><span className="intro-arch-glow" /></div>
     <div className="intro-splash-glow" aria-hidden="true" />
-    <div className="intro-splash-word-field" aria-hidden="true">
-      {words.map((word) => <span
-        className={`intro-word intro-word-${word.depth}`}
-        key={word.text}
-        style={{ '--word-x': word.x, '--word-y': word.y, '--word-dx': word.dx, '--word-dy': word.dy, '--word-rotate': word.rotate, '--word-scale': word.scale, '--word-delay': word.delay } as React.CSSProperties}
-      ><span>{word.text}</span></span>)}
-    </div>
-    <div className="intro-splash-center">
-      <div className="intro-splash-character-wrap">
-        <img className="intro-splash-character" src="/paw-logo.png" alt="" />
-      </div>
-      <div className="intro-splash-title" aria-label="A Cena Con Il Bugiardo">
-        <span>A CENA CON</span>
-        <strong>IL BUGIARDO</strong>
-      </div>
-      <p className="intro-splash-copy">Qui tutti hanno qualcosa da nascondere.</p>
-    </div>
-    <button className="intro-splash-skip" type="button" onClick={onComplete}>Salta intro</button>
+    <header className="intro-brand-lockup"><span className="intro-brand-rule" aria-hidden="true" /><p>A CENA CON IL</p><h1>BUGIARDO</h1><span className="intro-brand-tagline">Verità, sospetto, inganno.</span><span className="intro-brand-rule" aria-hidden="true" /></header>
+    <div className="intro-network" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M8 26 C27 27, 28 35, 46 42 S72 25, 92 24" /><path d="M7 59 C26 58, 30 51, 49 49 S73 44, 94 45" /><path d="M9 29 C28 35, 31 66, 49 69 S76 66, 92 76" /><path d="M49 44 C61 53, 73 57, 94 61" /><path d="M52 62 C67 74, 74 78, 92 81" /><circle cx="27" cy="29" r=".55" /><circle cx="71" cy="28" r=".55" /><circle cx="31" cy="59" r=".55" /><circle cx="74" cy="57" r=".55" /><circle cx="68" cy="73" r=".55" /><circle cx="49" cy="49" r=".7" /></svg></div>
+    <div className="intro-card-field" aria-label="Le dinamiche del gioco">{cards.map((card) => { const Icon = card.icon; return <div className={`intro-card ${card.position}`} key={card.label}><Icon size={22} weight="duotone" aria-hidden="true" /><span>{card.label}</span><small>{card.description}</small></div> })}</div>
+    <div className="intro-splash-character-wrap"><div className="intro-character-halo" aria-hidden="true" /><img className="intro-splash-character" src="/paw-logo.png" alt="" /></div>
+    <div className="intro-cta-wrap"><button className="intro-enter" type="button" onClick={onComplete}><span>ENTRA</span><ArrowRight size={25} weight="light" aria-hidden="true" /></button><p className="intro-cta-note">La cena sta per iniziare</p></div>
   </div>
 }

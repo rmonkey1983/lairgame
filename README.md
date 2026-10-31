@@ -8,7 +8,31 @@ Liar System è un Social Deduction Experience Engine di Black Bulls Lab. Orchest
 
 ## Stato progetto
 
-Milestone 0 completata: fondazione prodotto, dominio, architettura, sicurezza, database, Realtime, UX e strategia test documentate. Nessuna applicazione è stata implementata.
+Applicazione React/TypeScript implementata con percorsi Player e Regia separati, comandi RPC Supabase e notifiche Realtime private. Il codice include test frontend e test PostgreSQL/RLS/RPC; la presenza del codice non implica un deploy o la verifica della produzione.
+
+## App ufficiale
+
+Questa cartella è l’unica applicazione da avviare e sviluppare:
+
+```bash
+cd /Users/monkeyp_h/Desktop/liar-system
+npm run dev
+```
+
+La precedente demo standalone `liar-system-webapp-v2` è stata usata come riferimento visivo e funzionale. Il suo layout è stato integrato qui; la demo resta in archivio e non è una seconda app da usare per gli eventi.
+
+## Sviluppo e controlli locali
+
+Usare Node 22.12+ (versione 22), poi `npm ci`. Configurare `.env.local` con `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`: sono valori pubblici; non inserire chiavi segrete nelle variabili `VITE_*`.
+
+- `npm run dev`: applicazione locale.
+- `npm run lint`: controllo codice; esclude output e file generati.
+- `npm run test:run`: suite Vitest.
+- `npm run build`: typecheck e build di produzione.
+- `npx supabase test db --local`: test database con Supabase locale avviato e migrazioni applicate.
+- `npx supabase db lint --local --schema public,private --fail-on error`: controllo funzioni applicative.
+
+`netlify.toml` configura la build e il fallback SPA per i percorsi diretti gestiti da `BrowserRouter`. Nessun deploy viene eseguito da questi controlli.
 
 ## Documentazione
 
@@ -22,6 +46,6 @@ Milestone 0 completata: fondazione prodotto, dominio, architettura, sicurezza, d
 - `docs/UX_SPEC.md`: Player Terminal e Control Room.
 - `docs/TEST_STRATEGY.md`: gate di validazione.
 
-## Milestone 1
+## Audit locale
 
-Definire e validare contratti statici iniziali: routing, tipi dominio non sensibili, configurazione Vite/React e test harness. Nessun gameplay o schema remoto finché non autorizzato.
+Risultati e limiti della revisione del 3 ottobre 2026: `docs/CODE_AUDIT_2026-10-03.md`.

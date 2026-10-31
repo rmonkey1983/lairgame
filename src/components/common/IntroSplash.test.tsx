@@ -5,14 +5,24 @@ import IntroSplash from './IntroSplash'
 afterEach(() => cleanup())
 
 describe('IntroSplash', () => {
-  it('renders the mystery vocabulary and can hand control back to the app', () => {
+  it('stays visible until explicit player action', () => {
+    vi.useFakeTimers()
+    const onComplete = vi.fn()
+    render(<IntroSplash onComplete={onComplete} />)
+    vi.advanceTimersByTime(60_000)
+    expect(onComplete).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('renders the landing composition and can hand control back to the app', () => {
     const onComplete = vi.fn()
     render(<IntroSplash onComplete={onComplete} />)
     expect(screen.getByRole('dialog', { name: 'Introduzione A Cena Con Il Bugiardo' })).toBeInTheDocument()
-    expect(screen.getByText('BUGIA')).toBeInTheDocument()
-    expect(screen.getByText('TRADIMENTO')).toBeInTheDocument()
-    expect(screen.getByText('Qui tutti hanno qualcosa da nascondere.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Salta intro' }))
+    expect(screen.getByRole('heading', { name: 'BUGIARDO' })).toBeInTheDocument()
+    expect(screen.getByText('Bugia')).toBeInTheDocument()
+    expect(screen.getByText('Complice')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /entra/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /entra/i }))
     expect(onComplete).toHaveBeenCalledTimes(1)
   })
 })

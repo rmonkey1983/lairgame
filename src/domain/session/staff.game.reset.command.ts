@@ -1,6 +1,7 @@
 import { appError, fail, ok, type Result } from '../../lib/errors/error.contracts'
 import { logger } from '../../lib/logging/logger'
 import { staffSupabaseClient } from '../../lib/supabase/staff-client'
+import { removePreparedGameAvatarObjects } from './staff.game.complete.command'
 
 export type TestGameResetResult = {
   game_id: string
@@ -9,6 +10,7 @@ export type TestGameResetResult = {
   narrative_phase: string
   command_id: string
   reset_at: string
+  avatar_paths: string[]
 }
 
 export async function resetGameForTesting(gameCode: string, commandId = crypto.randomUUID()): Promise<Result<TestGameResetResult>> {
@@ -24,5 +26,8 @@ export async function resetGameForTesting(gameCode: string, commandId = crypto.r
     return fail(appError('UNKNOWN', messages[error.message] ?? 'Reset partita non completato.', { cause: error }))
   }
   if (!data?.[0]) return fail(appError('UNKNOWN', 'Reset partita non completato.'))
+  if (!await removePreparedGameAvatarObjects(data[0].avatar_paths ?? [])) {
+    return fail(appError('TEMPORARY_UNAVAILABLE', 'Game pronto, ma non è stato possibile pulire gli avatar della serata. Riprova.', { retryable: true }))
+  }
   return ok(data[0] as TestGameResetResult)
 }

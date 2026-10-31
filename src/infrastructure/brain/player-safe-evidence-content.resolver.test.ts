@@ -6,6 +6,17 @@ function client(response: Readonly<{ data?: unknown; error?: { message: string }
 }
 
 describe('player-safe evidence resolver', () => {
+  it.each(['INFORMATION', 'DOUBT', 'PROMPT'])('preserves the authorized %s presentation without lineage', async (kind) => {
+    const c = client({ data: [{ game_id: 'g1', player_id: 'p1', evidence_id: 'e1', text: 'Contenuto autorizzato.', content_version: 'v2', fingerprint: 'safe', presentation_kind: kind }] })
+    const result = await createPlayerSafeEvidenceContentResolver(c).resolveMine('g1', 'e1')
+    expect(result.presentationKind).toBe(kind)
+    expect(JSON.stringify(result)).not.toMatch(/sourceLineage|ScenarioFact|audience|roleBindings/)
+  })
+
+  it('rejects an unknown presentation instead of silently treating it as a fact', async () => {
+    const c = client({ data: [{ presentation_kind: 'INTERNAL_TRUTH' }] })
+    await expect(createPlayerSafeEvidenceContentResolver(c).resolveMine('g1', 'e1')).rejects.toMatchObject({ code: 'INVALID_CONTENT' })
+  })
   it('returns only the safe RPC projection', async () => {
     const c = client({ data: [{ game_id: 'g1', player_id: 'p1', evidence_id: 'e1', text: 'Occupazione: fornaio.', content_version: 'canonical-player-evidence-catalog-v0.59a.1', fingerprint: 'player-evidence-content:abc' }] })
     const result = await createPlayerSafeEvidenceContentResolver(c).resolveMine('g1', 'e1')

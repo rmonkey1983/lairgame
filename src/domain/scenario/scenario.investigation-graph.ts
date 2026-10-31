@@ -337,7 +337,7 @@ export function createS01ScenarioInvestigationGraph(candidate: ScenarioAuthority
 export function createTest02ScenarioInvestigationGraph(candidate: ScenarioAuthorityCandidate): ScenarioInvestigationGraphResult {
   const units: readonly UnitInput[] = [
     unit('s02-a-window', 'RESERVED_MATERIAL_EXISTS', ['F01_RESERVED_ENVELOPE_EXISTS', 'F02_ENVELOPE_NOT_VISIBLE_WINDOW'], 'SOFT', ['WHAT'], true, 'DISCOVERY'),
-    unit('s02-a-luca-absence', 'UNAUTHORIZED_SECRET_ACCESS', ['F02_ENVELOPE_NOT_VISIBLE_WINDOW', 'F03_LIAR_OPENS_EARLY'], 'HARD', ['WHAT'], true, 'COMPARISON'),
+    unit('s02-a-luca-absence', 'UNAUTHORIZED_SECRET_ACCESS', ['F02_ENVELOPE_NOT_VISIBLE_WINDOW', 'F03_LIAR_OPENS_EARLY'], 'HARD', ['WHAT'], true, 'DISCOVERY'),
     unit('s02-a-davide-repair', 'AUTHORIZED_MATERIAL_INTERACTION', ['F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION', 'F09_SCAPEGOAT_ACTION_IS_NOT_SECRET'], 'NOISE', ['WHO', 'WHAT'], false, 'DISCOVERY'),
     unit('s02-a-access-distinction', 'ACCESS_AUTHORITY_DISTINCTION', ['F08_SCAPEGOAT_AUTHORIZED_MATERIAL_INTERACTION', 'F09_SCAPEGOAT_ACTION_IS_NOT_SECRET', 'F10_ACCESS_IS_DISTINGUISHABLE'], 'HARD', ['WHO', 'WHAT'], true, 'DELIBERATION', 'DELIBERATION'),
     unit('s02-b-prior-knowledge', 'INFORMATION_ADVANTAGE_EXISTS', ['F05_ORGANIZER_MESSAGE_EXISTS'], 'SOFT', ['WHY'], false, 'PRESSURE'),

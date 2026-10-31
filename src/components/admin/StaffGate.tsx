@@ -10,8 +10,10 @@ export function StaffGate({ children }: { children?: ReactNode }) {
 
   useEffect(() => {
     let active = true
+    let settled = false
     const finishUnauthorized = () => {
-      if (!active) return
+      if (!active || settled) return
+      settled = true
       globalThis.clearTimeout(timeout)
       void signOutStaff()
       setStatus('unauthorized')
@@ -19,8 +21,9 @@ export function StaffGate({ children }: { children?: ReactNode }) {
     const finish = () => {
       if (!active) return
       void getCurrentStaffAccess().then((result) => {
-        if (!active) return
+        if (!active || settled) return
         if (result.ok) {
+          settled = true
           globalThis.clearTimeout(timeout)
           setAccess(result.value)
           setStatus('authorized')

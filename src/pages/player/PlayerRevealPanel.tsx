@@ -1,11 +1,12 @@
 import type { PlayerFinalReveal, PlayerRevealAggregates, PlayerRevealKeyEvidence } from '../../domain/player/player.reveal'
+import { PlayerAvatar } from './PlayerVisualPrimitives'
 
-export default function PlayerRevealPanel({ reveal, aggregates, keyEvidence = [] }: { reveal: PlayerFinalReveal; aggregates?: PlayerRevealAggregates | null; keyEvidence?: readonly PlayerRevealKeyEvidence[] }) {
+export default function PlayerRevealPanel({ reveal, aggregates, keyEvidence = [], liarAvatarPath = null }: { reveal: PlayerFinalReveal; aggregates?: PlayerRevealAggregates | null; keyEvidence?: readonly PlayerRevealKeyEvidence[]; liarAvatarPath?: string | null }) {
   if (reveal.source_kind === 'BBL_SCENARIO') {
     const mark = (value: boolean | null | undefined) => value === true ? '✓' : '✕'
     return <section className="player-primary-moment" aria-labelledby="reveal-title">
       <p className="player-overline">Verità</p>
-      <h2 id="reveal-title" className="mt-3 text-4xl font-semibold text-primary">Il Bugiardo era {reveal.liar_display_name}</h2>
+      <div className="player-reveal-person"><PlayerAvatar name={reveal.liar_display_name} avatarPath={liarAvatarPath} size="lg" /><div><h2 id="reveal-title" className="mt-3 text-4xl font-semibold text-primary">Il Bugiardo era {reveal.liar_display_name}</h2></div></div>
       {reveal.reveal_narrative && <p className="mt-6 leading-7 text-text">{reveal.reveal_narrative}</p>}
       <div className="mt-8 grid gap-5 sm:grid-cols-2">
         <section aria-labelledby="reveal-who-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Chi</p><h3 id="reveal-who-title" className="mt-2 text-xl font-semibold text-primary">{reveal.liar_display_name}</h3></section>
@@ -37,7 +38,7 @@ export default function PlayerRevealPanel({ reveal, aggregates, keyEvidence = []
 
   return <section className="player-primary-moment" aria-labelledby="reveal-title">
     <p className="player-overline">Rivelazione</p>
-    <h2 id="reveal-title" className="mt-3 text-4xl font-semibold text-primary">Il bugiardo era {reveal.liar_display_name}</h2>
+    <div className="player-reveal-person"><PlayerAvatar name={reveal.liar_display_name} avatarPath={liarAvatarPath} size="lg" /><div><h2 id="reveal-title" className="mt-3 text-4xl font-semibold text-primary">Il bugiardo era {reveal.liar_display_name}</h2></div></div>
     <div className="mt-8 grid gap-6">
       <section aria-labelledby="reveal-vote-title" className="border-t border-border pt-5">
         <p className="text-sm uppercase tracking-[0.16em] text-muted">Il tuo voto</p>
