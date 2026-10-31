@@ -61,7 +61,11 @@ select set_config('request.jwt.claims','{"sub":"11000000-0000-0000-0000-00000000
 select is((select count(*) from public.get_my_role_offer('TEST01')),0::bigint,'other Player cannot read candidate offer');
 reset role;
 
-update public.role_selection_offers set offered_at=clock_timestamp()-interval '31 seconds',expires_at=clock_timestamp()-interval '1 second' where status='PENDING';
+update public.role_selection_offers o
+   set offered_at=t.offered_at,
+       expires_at=t.offered_at + interval '30 seconds'
+  from (select clock_timestamp()-interval '31 seconds' as offered_at) t
+ where o.status='PENDING';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11000000-0000-0000-0000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"11000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":false}',true);
