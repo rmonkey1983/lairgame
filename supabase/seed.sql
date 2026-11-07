@@ -2,10 +2,14 @@
 
 -- QA orchestration only: the local service-role client may inspect fixture state.
 -- Player-facing clients remain governed by the existing deny-by-default grants/RLS.
-grant select on public.players, public.game_tables,
+grant select on public.games, public.players, public.game_tables,
   public.authoritative_game_packages, public.game_scenario_truth,
   public.player_evidence_deliveries, public.game_final_theory_v2_history,
   public.game_final_theories_v2
+to service_role;
+grant select, insert, update on public.staff_members, public.game_postgame_archives
+to service_role;
+grant insert on public.players
 to service_role;
 
 insert into public.events (id, name, status)

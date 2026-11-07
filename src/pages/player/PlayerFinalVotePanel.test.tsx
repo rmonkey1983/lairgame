@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { afterEach } from 'vitest'
 import PlayerFinalVotePanel from './PlayerFinalVotePanel'
@@ -30,6 +30,6 @@ describe('PlayerFinalVotePanel', () => {
   it('renders the Player avatar on the candidate card', async () => {
     render(<PlayerFinalVotePanel {...base} />)
     expect(await screen.findByText('Ada')).toBeInTheDocument()
-    expect(document.querySelector('img')).toHaveAttribute('src', 'https://example.test/avatar.webp')
+    await waitFor(() => expect(document.querySelector('img')).toHaveAttribute('src', 'https://example.test/avatar.webp'))
   })
 })

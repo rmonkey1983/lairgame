@@ -79,6 +79,15 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-00000000
 select is((select submitted from public.load_staff_final_vote_progress('V074')),4,'Regia progress counts V2 theories');
 select is((select max(dimensions_correct) from public.load_staff_final_theory_v2_results('V074')),3,'Staff evaluation preserves three dimensions');
 select is((select bool_and(not locked) from public.load_staff_final_theory_v2_results('V074')),true,'correctness is Staff-only before lock');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000745',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000745","role":"authenticated","is_anonymous":true}',true);
+select * from public.submit_final_scoring_answer('V074','20000000-0000-0000-0000-000000000742','WHAT_OK','[]'::jsonb,'HIGH');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000743',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000743","role":"authenticated","is_anonymous":false}',true);
 select * from public.transition_game_narrative_phase('V074','final_vote','reveal','10000000-0000-0000-0000-000000000741'::uuid);
 select is((select bool_and(locked) from public.load_staff_final_theory_v2_results('V074')),true,'phase boundary locks V2 theory');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000741',true);
