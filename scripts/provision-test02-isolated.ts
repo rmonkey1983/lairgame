@@ -19,14 +19,25 @@ function runtimeConfig() {
   return { apiUrl, publishableKey: runtime.PUBLISHABLE_KEY ?? runtime.ANON_KEY, secretKey: runtime.SECRET_KEY ?? runtime.SERVICE_ROLE_KEY }
 }
 
-async function ensureUser(admin: ReturnType<typeof createClient>, id: string, email: string, isAnonymous: boolean) {
+async function ensureStaffUser(admin: ReturnType<typeof createClient>) {
+  const id = STAFF_AUTH_ID
+  const email = 'isolated-test02-staff@example.test'
   const existing = await admin.auth.admin.getUserById(id)
   if (!existing.error && existing.data.user) return
-  const created = await admin.auth.admin.createUser({ id, email, password: PASSWORD, email_confirm: true, user_metadata: { isolated_fixture: true, is_anonymous: isAnonymous } })
+  const created = await admin.auth.admin.createUser({ id, email, password: PASSWORD, email_confirm: true, user_metadata: { isolated_fixture: true } })
   if (created.error) throw new Error(`TEST02_USER_CREATE_FAILED: ${created.error.message}`)
 }
 
-async function main() {
+async function createAnonymousPlayerSession(apiUrl: string, publishableKey: string) {
+  const client = createClient(apiUrl, publishableKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+  const signedIn = await client.auth.signInAnonymously()
+  if (signedIn.error || !signedIn.data.user || signedIn.data.user.is_anonymous !== true) {
+    throw new Error(`TEST02_ANONYMOUS_PLAYER_FAILED: ${signedIn.error?.message ?? 'invalid anonymous user'}`)
+  }
+  return signedIn.data.user.id
+}
+
+export async function main() {
   const { apiUrl, publishableKey, secretKey } = runtimeConfig()
   const admin = createClient(apiUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
   const staff = createClient(apiUrl, publishableKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
@@ -38,8 +49,8 @@ async function main() {
   const existingTruth = await admin.from('game_scenario_truth').select('id').eq('game_id', GAME_ID).maybeSingle()
   if (existingPlayers.data?.length || existingPackage.data || existingTruth.data) throw new Error('TEST02_ISOLATED_FIXTURE_NOT_EMPTY')
 
-  await ensureUser(admin, STAFF_AUTH_ID, 'isolated-test02-staff@example.test', false)
-  for (const id of PLAYER_IDS) await ensureUser(admin, `00000000-0000-0000-0000-00000000${id}`, `isolated-test02-${id}@example.test`, true)
+  await ensureStaffUser(admin)
+  const playerAuthIds = await Promise.all(PLAYER_IDS.map(() => createAnonymousPlayerSession(apiUrl, publishableKey)))
   const staffRow = await admin.from('staff_members').upsert({ id: STAFF_ID, auth_user_id: STAFF_AUTH_ID, display_name: 'Isolated TEST02 Staff', active: true })
   if (staffRow.error) throw new Error(`TEST02_STAFF_FAILED: ${staffRow.error.message}`)
 
@@ -48,7 +59,7 @@ async function main() {
   const players = PLAYER_IDS.map((suffix, index) => ({
     id: `20000000-0000-0000-0000-00000000${suffix}`,
     game_id: GAME_ID,
-    auth_user_id: `00000000-0000-0000-0000-00000000${suffix}`,
+    auth_user_id: playerAuthIds[index]!,
     table_id: tables.data[index < 2 ? 0 : 1]!.id,
     seat_number: index < 2 ? index + 1 : index - 1,
     nickname: `TEST02 ${index + 1}`,
@@ -63,6 +74,9 @@ async function main() {
   const authority = createTest02AuthoritativeV2(GAME_ID, { liar: players[0]!.id, accomplice: players[1]!.id, scapegoat: players[2]!.id, investigator: players[3]!.id })
   await provisionTest02AuthoritativeV2({ client: staff as never, supabaseUrl: apiUrl, environment: 'development', qaEnabled: '1', gameId: GAME_ID, scenarioVersionId: SCENARIO_VERSION_ID, packageValue: authority.package, catalog: authority.catalog, missionBlueprint: authority.missionBlueprint })
   console.log('TEST02 isolated fixture ready')
+  return { gameId: GAME_ID, playerAuthIds }
 }
 
-main().catch((error) => { console.error(error); process.exit(1) })
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((error) => { console.error(error); process.exit(1) })
+}

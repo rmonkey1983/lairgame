@@ -80,6 +80,24 @@ export type StaffFinalVoteProgress = Readonly<{
   locked: boolean
 }>
 
+export type StaffFinalScoringProgress = Readonly<{
+  submitted: number
+  eligible: number
+  locked: boolean
+}>
+
+export type StaffTableScoringResult = Readonly<{
+  table_number: number
+  score: number | null
+  eligible_count: number
+  liar_points: number
+  central_lie_points: number
+  evidence_points: number
+  competitive: boolean
+  rank: number | null
+  tie_group: number | null
+}>
+
 export type StaffTableTheory = Readonly<{
   id: string
   table_number: number
@@ -177,6 +195,28 @@ export async function getStaffFinalVoteProgress(gameCode: string): Promise<Resul
   if (error) { logger.warn('Staff final vote progress failed', { cause: error }); return mapReadError(error) }
   if (!data?.[0]) return fail(appError('UNKNOWN', 'Impossibile caricare il progresso del voto.', { retryable: true }))
   return ok(data[0])
+}
+
+export async function getStaffFinalScoringProgress(gameCode: string): Promise<Result<StaffFinalScoringProgress>> {
+  if (!staffSupabaseClient) return unavailable<StaffFinalScoringProgress>()
+  const { data, error } = await staffSupabaseClient.rpc('load_staff_final_scoring_progress' as never, { game_code: gameCode } as never)
+  if (error) { logger.warn('Staff final scoring progress failed', { cause: error }); return mapReadError(error) }
+  if (!data?.[0]) return fail(appError('UNKNOWN', 'Impossibile caricare il progresso dello scoring.', { retryable: true }))
+  return ok(data[0] as StaffFinalScoringProgress)
+}
+
+export async function publishStaffTableScoring(gameCode: string): Promise<Result<StaffTableScoringResult[]>> {
+  if (!staffSupabaseClient) return unavailable<StaffTableScoringResult[]>()
+  const { data, error } = await staffSupabaseClient.rpc('publish_table_scoring' as never, { game_code: gameCode } as never)
+  if (error) { logger.warn('Staff table scoring publication failed', { cause: error }); return mapReadError(error) }
+  return ok((data ?? []) as unknown as StaffTableScoringResult[])
+}
+
+export async function getStaffTableScoringResults(gameCode: string): Promise<Result<StaffTableScoringResult[]>> {
+  if (!staffSupabaseClient) return unavailable<StaffTableScoringResult[]>()
+  const { data, error } = await staffSupabaseClient.rpc('load_staff_table_scoring_results' as never, { game_code: gameCode } as never)
+  if (error) { logger.warn('Staff table scoring load failed', { cause: error }); return mapReadError(error) }
+  return ok((data ?? []) as unknown as StaffTableScoringResult[])
 }
 
 export async function getStaffTableTheories(gameCode: string): Promise<Result<StaffTableTheory[]>> {
