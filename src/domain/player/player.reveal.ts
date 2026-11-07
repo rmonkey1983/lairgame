@@ -56,6 +56,14 @@ function mapError(error: { message: string }): Result<never> {
 export async function loadMyFinalReveal(gameCode: string): Promise<Result<PlayerFinalReveal | null>> {
   if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
   const { data, error } = await playerSupabaseClient.rpc('load_my_final_reveal', { game_code: gameCode })
+  if (error?.message === 'REVEAL_NOT_READY') {
+    const compat = await playerSupabaseClient.rpc('load_my_final_reveal_v2_compat' as never, { game_code: gameCode } as never) as { data: PlayerFinalReveal[] | null; error: { message: string } | null }
+    if (!compat.error) {
+      const compatRow = compat.data?.[0]
+      if (!compatRow) return ok(null)
+      return ok(compatRow as PlayerFinalReveal)
+    }
+  }
   if (error) { logger.warn('Player final reveal failed', { cause: error }); return mapError(error) }
   const row = data?.[0]
   if (!row || row.status === 'UNAVAILABLE') return ok(null)

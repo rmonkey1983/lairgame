@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { RegiaShell } from "../../components/common/ExperienceShell";
 import {
@@ -28,6 +28,9 @@ import {
   getStaffGameComparisons,
   getStaffGamePressureRoutes,
   getStaffFinalVoteProgress,
+  getStaffFinalScoringProgress,
+  getStaffTableScoringResults,
+  publishStaffTableScoring,
   getStaffTableTheories,
   getStaffPlayerFeedback,
   getStaffGameRoles,
@@ -38,6 +41,8 @@ import {
   type StaffGameComparison,
   type StaffGamePressureRoute,
   type StaffFinalVoteProgress,
+  type StaffFinalScoringProgress,
+  type StaffTableScoringResult,
   type StaffTableTheory,
   type StaffPlayerFeedback,
 } from "../../domain/session/staff.game.read";
@@ -120,6 +125,9 @@ export default function AdminGamePage() {
   const [comparisons, setComparisons] = useState<StaffGameComparison[] | null>(null);
   const [pressureRoutes, setPressureRoutes] = useState<StaffGamePressureRoute[] | null>(null);
   const [finalVoteProgress, setFinalVoteProgress] = useState<StaffFinalVoteProgress | null>(null);
+  const [finalScoringProgress, setFinalScoringProgress] = useState<StaffFinalScoringProgress | null>(null);
+  const [tableScoringResults, setTableScoringResults] = useState<StaffTableScoringResult[] | null>(null);
+  const [scoringPublishPending, setScoringPublishPending] = useState(false);
   const [tableTheories, setTableTheories] = useState<StaffTableTheory[] | null>(null);
   const [playerFeedback, setPlayerFeedback] = useState<StaffPlayerFeedback[] | null>(null);
   const [missions, setMissions] = useState<StaffGameMission[] | null>(null);
@@ -133,11 +141,13 @@ export default function AdminGamePage() {
   const [resetConfirmationOpen, setResetConfirmationOpen] = useState(false);
   const [evidenceReleasePending, setEvidenceReleasePending] = useState(false);
   const [authorityReady, setAuthorityReady] = useState<boolean | null>(null);
+  const overviewPhaseRef = useRef<NarrativePhase | null>(null);
   const loadOverview = useCallback(async () => {
     if (!gameCode) return null;
     const r = await getStaffGameOverview(gameCode);
     if (r.ok) {
       setOverview(r.value);
+      overviewPhaseRef.current = r.value.narrative_phase as NarrativePhase;
       setError(null);
     } else setError(r.error.userMessage);
     return r;
@@ -197,6 +207,28 @@ export default function AdminGamePage() {
     else setError(r.error.userMessage);
     return r;
   }, [gameCode]);
+  const loadFinalScoringProgress = useCallback(async () => {
+    if (!gameCode) return null;
+    const r = await getStaffFinalScoringProgress(gameCode);
+    if (r.ok) setFinalScoringProgress(r.value);
+    else setError(r.error.userMessage);
+    return r;
+  }, [gameCode]);
+  const loadTableScoringResults = useCallback(async () => {
+    if (!gameCode) return null;
+    const r = await getStaffTableScoringResults(gameCode);
+    if (r.ok) setTableScoringResults(r.value);
+    else if (overviewPhaseRef.current === 'reveal') setError(r.error.userMessage);
+    return r;
+  }, [gameCode]);
+  async function handlePublishScoring() {
+    if (!gameCode || scoringPublishPending) return;
+    setScoringPublishPending(true); setError(null);
+    const r = await publishStaffTableScoring(gameCode);
+    if (r.ok) { setTableScoringResults(r.value); setNotice('Classifica pubblicata.'); }
+    else setError(r.error.userMessage);
+    setScoringPublishPending(false);
+  }
   const loadMissions = useCallback(async () => {
     if (!gameCode) return null;
     const r = await getStaffMissionOutcomes(gameCode);
@@ -229,18 +261,19 @@ export default function AdminGamePage() {
         return;
       }
       setOverview(r.value);
+      overviewPhaseRef.current = r.value.narrative_phase as NarrativePhase;
       void loadAuthorityStatus();
       setError(null);
-      void Promise.all([loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
+      void Promise.all([loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
       unsubscribe = subscribeToStaffGameState(r.value.id, () => {
-        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback()]);
+        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
       });
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadRoleSelection, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadTableTheories, loadPlayerFeedback]);
+  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadRoleSelection, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadFinalScoringProgress, loadTableScoringResults, loadTableTheories, loadPlayerFeedback]);
   useEffect(() => {
     if (!gameCode || !roleSelection || !['SELECTING_LIAR', 'SELECTING_ACCOMPLICE'].includes(roleSelection.status)) return;
     const poll = window.setInterval(() => { void advanceRoleSelection(gameCode, crypto.randomUUID()).then(() => Promise.all([loadRoleSelection(), loadRoles()])); }, 2000);
@@ -260,7 +293,7 @@ export default function AdminGamePage() {
         setCommandPending(false);
         return;
       }
-      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
+      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
       await loadAuthorityStatus();
       setNotice("Partita completata. Il game è pronto per una nuova serata.");
       setCommandPending(false);
@@ -280,7 +313,7 @@ export default function AdminGamePage() {
       setCommandPending(false);
       return;
     }
-    await Promise.all([loadOverview(), loadFinalVoteProgress()]);
+    await Promise.all([loadOverview(), loadFinalVoteProgress(), loadFinalScoringProgress()]);
     await loadAuthorityStatus();
     setNotice("Lifecycle aggiornato.");
     setCommandPending(false);
@@ -303,7 +336,7 @@ export default function AdminGamePage() {
       setPhaseCommandPending(false);
       return;
     }
-    await Promise.all([loadOverview(), loadFinalVoteProgress()]);
+    await Promise.all([loadOverview(), loadFinalVoteProgress(), loadFinalScoringProgress()]);
     setNotice("Fase narrativa aggiornata.");
     setPhaseCommandPending(false);
   }
@@ -324,7 +357,7 @@ export default function AdminGamePage() {
     setError(null);
     const r = await resetGameForTesting(gameCode);
     if (r.ok) {
-      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
+      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
       await loadAuthorityStatus();
       setNotice("Partita resettata. Il game è pronto per una nuova serata.");
       navigate(`/admin/games/${gameCode}`);
@@ -465,18 +498,20 @@ export default function AdminGamePage() {
                 lifecycleActionLabel={lifecycleActionLabel}
                 brain={brain}
                 finalVoteProgress={finalVoteProgress}
+                finalScoringProgress={finalScoringProgress}
               />
               </>}
               {page === 'experience' && <section className="regia-page-stack" aria-labelledby="experience-controls-title">
                 <article className="regia-command-panel regia-page-feature"><header className="regia-command-panel-header"><h2 id="experience-controls-title">Controllo esperienza</h2><span>{overview.lifecycle === 'live' ? 'LIVE' : 'STANDBY'}</span></header>
                   <p className="regia-panel-label">Fase narrativa</p><p className="regia-phase-title">{narrativePhaseLabels[overview.narrative_phase as NarrativePhase] ?? overview.narrative_phase}</p>
                   <p className="regia-phase-note">Il server resta autoritativo. Le azioni qui sotto aggiornano solo lo stato consentito per questa partita.</p>
-                  <div className="regia-page-actions">{nextPhase && <button className="action" type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete) || (nextPhase === 'reveal' && overview.narrative_phase === 'final_vote' && (!finalVoteProgress || finalVoteProgress.submitted < finalVoteProgress.eligible))} onClick={() => void handlePhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : narrativePhaseActionLabels[overview.narrative_phase as NarrativePhase]}</button>}{canAssign && <button className="action action-secondary" type="button" disabled={roleCommandPending || overview.player_count < 3 || roles === null} onClick={() => void handleAssignRoles()}>{roleCommandPending ? 'Avvio…' : 'Avvia selezione ruoli'}</button>}{['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}{allowed.map((target) => { const blocked = target === 'live' && overview.lifecycle === 'checkin_open' && authorityReady !== true; return <button key={target} className="action action-secondary" type="button" disabled={commandPending || blocked} onClick={() => void handleTransition(target)}>{commandPending ? 'Operazione…' : blocked ? 'SCENARIO NON PRONTO' : lifecycleActionLabel(overview.lifecycle as GameLifecycle, target)}</button> })}</div>
+                  <div className="regia-page-actions">{nextPhase && <button className="action" type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete) || (nextPhase === 'reveal' && overview.narrative_phase === 'final_vote' && (!finalVoteProgress || finalVoteProgress.submitted < finalVoteProgress.eligible || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible))} onClick={() => void handlePhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : narrativePhaseActionLabels[overview.narrative_phase as NarrativePhase]}</button>}{canAssign && <button className="action action-secondary" type="button" disabled={roleCommandPending || overview.player_count < 3 || roles === null} onClick={() => void handleAssignRoles()}>{roleCommandPending ? 'Avvio…' : 'Avvia selezione ruoli'}</button>}{['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}{allowed.map((target) => { const blocked = target === 'live' && overview.lifecycle === 'checkin_open' && authorityReady !== true; return <button key={target} className="action action-secondary" type="button" disabled={commandPending || blocked} onClick={() => void handleTransition(target)}>{commandPending ? 'Operazione…' : blocked ? 'SCENARIO NON PRONTO' : lifecycleActionLabel(overview.lifecycle as GameLifecycle, target)}</button> })}</div>
                   {roleSelection && <p className="regia-action-note" role="status">{roleSelection.status === 'COMPLETED' ? 'Selezione completata' : roleSelection.status === 'BLOCKED' ? 'Nessun candidato disponibile: richiede intervento' : `Selezione in corso: ${roleSelection.selection_role === 'liar' ? 'Bugiardo' : 'Complice'} · In attesa di risposta · ${roleSelection.attempt_count} tentativi`}{roleSelection.incomplete_profiles > 0 ? ` · ${roleSelection.incomplete_profiles} profili incompleti nei tentativi` : ''}</p>}
                   {overview.lifecycle === 'checkin_open' && allowed.includes('live') && authorityReady !== true && <p className="regia-action-note">La verità autoritativa della partita non è disponibile.</p>}
                 </article>
 
               </section>}
+              {page === 'experience' && overview.narrative_phase === 'reveal' && <section className="regia-command-panel mt-6" aria-labelledby="scoring-publication-title"><header className="regia-command-panel-header"><h2 id="scoring-publication-title">Scoring e pubblicazione</h2><span>{finalScoringProgress ? `${finalScoringProgress.submitted}/${finalScoringProgress.eligible}` : '—'}</span></header><p className="regia-phase-note">Il calcolo resta server-side; la pubblicazione è disponibile solo dopo tutte le risposte obbligatorie.</p><button className="action" type="button" disabled={scoringPublishPending || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible} onClick={() => void handlePublishScoring()}>{scoringPublishPending ? 'Pubblicazione…' : tableScoringResults?.length ? 'Classifica pubblicata' : 'Pubblica classifica'}</button>{tableScoringResults?.map((result) => <p key={result.table_number} className="mt-3 text-text">Tavolo {result.table_number}: {result.score ?? '—'} punti · posizione {result.rank ?? '—'}</p>)}</section>}
               {page === 'players' && <section className="regia-command-panel" aria-labelledby="players-page-title"><header className="regia-command-panel-header"><h2 id="players-page-title">Roster giocatori</h2><span>{roster?.length ?? overview.player_count} PRESENTI</span></header>{roster?.length ? <div className="regia-player-table"><div className="regia-player-table-header" aria-hidden="true"><span>Nome</span><span>Tavolo</span><span>Stato</span></div><ul className="regia-player-list">{roster.map((player) => { const role = roles?.find((item) => item.player_id === player.player_id); return <li key={player.player_id}><span className="regia-player-name"><strong>{player.nickname}</strong><small>Tavolo {player.table_number} · Posto {player.seat_number}</small></span><em className={role?.role_acknowledged ? 'is-confirmed' : ''}>{role ? (role.role_acknowledged ? 'Confermato' : 'In attesa') : 'Connesso'}</em></li> })}</ul></div> : <p className="regia-empty-state">Nessun Player connesso.</p>}</section>}
               {page === 'events' && <section className="regia-command-panel" aria-labelledby="events-page-title"><header className="regia-command-panel-header"><h2 id="events-page-title">Eventi e alert</h2><span>{acknowledgementsComplete ? 'STATO' : 'ATTENZIONE'}</span></header>{!roster && <p className="regia-empty-state">Caricamento roster Player in corso.</p>}{rolesAssigned && !acknowledgementsComplete && <ul className="regia-alert-list"><li><span aria-hidden="true">!</span>{acknowledgedCount} / {roles?.length ?? 0} ruoli confermati</li><li><span aria-hidden="true">!</span>{Math.max((roles?.length ?? 0) - acknowledgedCount, 0)} giocatori ancora in attesa</li></ul>}{roster && rolesAssigned && acknowledgementsComplete && <p className="regia-empty-state">Nessuna anomalia operativa rilevata.</p>}</section>}
               {page === 'experience' && <>

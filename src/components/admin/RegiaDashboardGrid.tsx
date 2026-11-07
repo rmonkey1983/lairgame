@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { GameLifecycle, NarrativePhase } from '../../domain/game/game.types'
-import type { StaffFinalVoteProgress, StaffGameOverview, StaffGameRosterPlayer, StaffGameRole } from '../../domain/session/staff.game.read'
+import type { StaffFinalScoringProgress, StaffFinalVoteProgress, StaffGameOverview, StaffGameRosterPlayer, StaffGameRole } from '../../domain/session/staff.game.read'
 import type { LiveBrainRuntimeState } from '../../infrastructure/brain/useLiveBrain'
 
 type Props = Readonly<{
@@ -26,6 +26,7 @@ type Props = Readonly<{
   lifecycleActionLabel: (from: GameLifecycle, target: GameLifecycle) => string
   brain: Pick<LiveBrainRuntimeState, 'status' | 'snapshot'>
   finalVoteProgress: StaffFinalVoteProgress | null
+  finalScoringProgress: StaffFinalScoringProgress | null
 }>
 
 const seatsPerTable = 6
@@ -65,7 +66,7 @@ function BrainSummary({ brain, gameCode }: { brain: Props['brain']; gameCode: st
   </Panel>
 }
 
-export function RegiaDashboardGrid({ overview, roster, roles, phaseLabels, allowed, nextPhase, phaseActionLabels, canAssign, rolesAssigned, acknowledgementsComplete, acknowledgedCount, commandPending, phaseCommandPending, roleCommandPending, authorityReady, onTransition, onPhase, onAssignRoles, lifecycleActionLabel, brain, finalVoteProgress }: Props) {
+export function RegiaDashboardGrid({ overview, roster, roles, phaseLabels, allowed, nextPhase, phaseActionLabels, canAssign, rolesAssigned, acknowledgementsComplete, acknowledgedCount, commandPending, phaseCommandPending, roleCommandPending, authorityReady, onTransition, onPhase, onAssignRoles, lifecycleActionLabel, brain, finalVoteProgress, finalScoringProgress }: Props) {
   const occupiedSeats = roster?.length ?? overview.player_count
   const capacity = overview.table_count * seatsPerTable
   const currentLifecycle = overview.lifecycle as GameLifecycle
@@ -95,8 +96,9 @@ export function RegiaDashboardGrid({ overview, roster, roles, phaseLabels, allow
         <PhaseTimeline current={currentPhase} labels={phaseLabels} />
         {rolesAssigned && <p className="regia-phase-note">Ruoli confermati: {acknowledgedCount} / {roles?.length ?? 0}{!acknowledgementsComplete && ' · in attesa dei Player'}</p>}
         {currentPhase === 'final_vote' && finalVoteProgress && <div className="regia-phase-note" aria-live="polite"><strong>Voti ricevuti</strong><br /><span className="regia-phase-title">{finalVoteProgress.submitted} / {finalVoteProgress.eligible}</span><br />{finalVoteProgress.locked ? 'Votazione chiusa.' : finalVoteProgress.submitted >= finalVoteProgress.eligible ? 'Tutti i voti sono stati ricevuti.' : `Mancano ${finalVoteProgress.eligible - finalVoteProgress.submitted} voti per iniziare la Rivelazione.`}</div>}
+        {currentPhase === 'final_vote' && finalScoringProgress && <div className="regia-phase-note" aria-live="polite"><strong>Scoring investigativo</strong><br /><span className="regia-phase-title">{finalScoringProgress.submitted} / {finalScoringProgress.eligible}</span><br />{finalScoringProgress.submitted >= finalScoringProgress.eligible ? 'Risposte scoring complete.' : `Mancano ${finalScoringProgress.eligible - finalScoringProgress.submitted} risposte di Investigatori/Capro espiatorio.`}</div>}
         {canAssign && <button className="action regia-primary-action" type="button" disabled={roleCommandPending || overview.player_count < 3 || roles === null} onClick={onAssignRoles}>{roleCommandPending ? 'Avvio…' : 'Avvia selezione ruoli'}</button>}
-        {nextPhase && <button className={`action regia-primary-action ${nextPhase === 'role_reveal' && !rolesAssigned ? 'opacity-50' : ''}`} type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete) || (nextPhase === 'reveal' && currentPhase === 'final_vote' && (!finalVoteProgress || finalVoteProgress.submitted < finalVoteProgress.eligible))} onClick={() => onPhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : phaseActionLabels[currentPhase]}</button>}
+        {nextPhase && <button className={`action regia-primary-action ${nextPhase === 'role_reveal' && !rolesAssigned ? 'opacity-50' : ''}`} type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete) || (nextPhase === 'reveal' && currentPhase === 'final_vote' && (!finalVoteProgress || finalVoteProgress.submitted < finalVoteProgress.eligible || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible))} onClick={() => onPhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : phaseActionLabels[currentPhase]}</button>}
         {allowed.map((target) => {
           const blocked = target === 'live' && startBlocked
           return <button key={target} className="action action-secondary" type="button" disabled={commandPending || blocked} onClick={() => onTransition(target)}>{commandPending ? 'Operazione…' : blocked ? 'SCENARIO NON PRONTO' : lifecycleActionLabel(currentLifecycle, target)}</button>
