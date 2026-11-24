@@ -12,12 +12,16 @@ export function subscribeToStaffGameState(
   if (!client || !gameId) return () => undefined
 
   let closed = false
+  let joinedOnce = false
   const channel: RealtimeChannel = client
     .channel(`game:${gameId}`, { config: { private: true } })
     .on('broadcast', { event: 'game_state_changed' }, () => {
       if (!closed) onStateChanged()
     })
     .on('broadcast', { event: 'role_acknowledgement_changed' }, () => {
+      if (!closed) onStateChanged()
+    })
+    .on('broadcast', { event: 'staff_progress_changed' }, () => {
       if (!closed) onStateChanged()
     })
     .on('broadcast', { event: 'mission_state_changed' }, () => {
@@ -35,6 +39,8 @@ export function subscribeToStaffGameState(
     if (closed) return
     channel.subscribe((status) => {
       if (closed) return
+      // A rejoin may have missed broadcasts: ask for a fresh authoritative snapshot.
+      if (status === 'SUBSCRIBED') { if (joinedOnce) onStateChanged(); joinedOnce = true }
       if (status === 'SUBSCRIBED' || status === 'TIMED_OUT' || status === 'CLOSED') onStatus?.(status)
     })
   })()

@@ -87,8 +87,8 @@ export default function PlayerProfilePage() {
     if (step < steps.length - 1) setStep((value) => value + 1)
   }
 
-  return <PageShell eyebrow="Quick profile" title="Come vuoi stare nel gioco?">
-    <PlayerAppShell phase={avatarComplete ? `Profilo · ${step + 1} di ${steps.length}` : 'Profilo · Avatar'} progress={avatarComplete ? `${step + 1}/${steps.length}` : '1/4'} progressPercent={avatarComplete ? ((step + 1) / steps.length) * 100 : 25} phaseMood="phase-profile" className="player-profile-app">
+  return <PageShell title="Come vuoi stare nel gioco?" hideHeading>
+    <PlayerAppShell phase={avatarComplete ? `Profilo, ${step + 1} di ${steps.length}` : 'Profilo, Avatar'} progress={avatarComplete ? `${step + 1}/${steps.length}` : '1/4'} progressPercent={avatarComplete ? ((step + 1) / steps.length) * 100 : 25} phaseMood="phase-profile" className="player-profile-app">
       {loading && <p className="mt-8 text-muted" role="status">Caricamento profilo…</p>}
       {!loading && error && !profile.participationLevel && <div className="mt-8"><p className="text-danger" role="alert">{error}</p><Link className="action action-secondary form-action mt-6 w-fit" to={`/play/${gameCode}`}>Torna al join</Link></div>}
       {!loading && joinState && !avatarComplete && <PlayerAvatarStep gameCode={gameCode!} join={joinState} initialAvatarPath={avatarPath} onComplete={(path) => { setAvatarPath(path); setAvatarComplete(true) }} />}
@@ -97,7 +97,7 @@ export default function PlayerProfilePage() {
         <p className="player-profile-subtitle">Scegli quello che ti rappresenta di più.</p>
         {steps[step]}
         {error && <p className="text-danger" role="alert">{error}</p>}
-        <button className="action form-action" type={step === steps.length - 1 ? 'submit' : 'button'} onClick={step === steps.length - 1 ? undefined : advance} disabled={submitting || !selected || (step === steps.length - 1 && (!profile.participationLevel || !profile.exposureLevel || !profile.socialStyle))}>{step === steps.length - 1 ? (submitting ? 'Salvataggio…' : 'Entra nella serata') : 'Continua'}</button>
+        <button className="action" type={step === steps.length - 1 ? 'submit' : 'button'} onClick={step === steps.length - 1 ? undefined : advance} disabled={submitting || !selected || (step === steps.length - 1 && (!profile.participationLevel || !profile.exposureLevel || !profile.socialStyle))}>{step === steps.length - 1 ? (submitting ? 'Salvataggio…' : 'Entra nella serata') : 'Continua'}</button>
       </form>}
     </PlayerAppShell>
   </PageShell>

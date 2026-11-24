@@ -46,7 +46,7 @@ describe('PlayerCameraCapture', () => {
     await waitForLive()
     fireEvent.click(screen.getByRole('button', { name: 'Scatta' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Usa questa foto' })).toBeInTheDocument())
-    expect(screen.getByAltText('Foto catturata per l\'avatar')).toBeInTheDocument()
+    expect(screen.getByAltText('Foto catturata per l’avatar')).toBeInTheDocument()
     expect(first.stop).toHaveBeenCalledTimes(1)
   })
 
@@ -64,7 +64,7 @@ describe('PlayerCameraCapture', () => {
     expect(getUserMedia).toHaveBeenCalledTimes(2)
     expect(first.stop).toHaveBeenCalledTimes(1)
     expect(second.stop).not.toHaveBeenCalled()
-    expect(screen.queryByAltText('Foto catturata per l\'avatar')).not.toBeInTheDocument()
+    expect(screen.queryByAltText('Foto catturata per l’avatar')).not.toBeInTheDocument()
   })
 
   it('captures again after Rifai and supports repeated retakes without leaks', async () => {

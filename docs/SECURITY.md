@@ -12,7 +12,6 @@ Assumere player curioso, sessione anonima rubata, client manipolato, replay/dopp
 - Ruoli, mission private, clue, voti e dati Regia restituiti solo da RPC audience-scoped.
 - Service-role key e secret mai nel browser.
 - Commands transazionali con preconditions, idempotency e audit.
-- Ledger append-only; compensazione per correzioni, mai overwrite.
 - Broadcast privato su `game:{game_id}`, payload minimo senza stato autoritativo o segreti; receive autorizzato da membership Staff attiva o ownership Player del Game, senza policy client di invio.
 
 ## Privacy and recovery

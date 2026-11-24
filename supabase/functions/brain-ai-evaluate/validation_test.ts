@@ -9,6 +9,7 @@ Deno.test("rejects ScenarioTruth, personal data, and arbitrary fields", () => {
   assertEquals(validateBrainAIRequestEnvelope({ ...request, request: { ...request.request, email: "x" } }).valid, false);
   assertEquals(validateBrainAIRequestEnvelope({ ...request, extra: true }).valid, false);
 });
+Deno.test("accepts real Brain metrics", () => assertEquals(validateBrainAIRequestEnvelope({ ...request, request: { ...request.request, metrics: { ...request.request.metrics, trustCoverage: 0.5, suspicionCoverage: 0.5, averageTheoryChanges: 1, missionOutcomes: { totalActivated: 0 } } } }), { valid: true }));
 Deno.test("requires an active staff result", () => {
   assertEquals(hasActiveStaffAccess(undefined), false);
   assertEquals(hasActiveStaffAccess([]), false);

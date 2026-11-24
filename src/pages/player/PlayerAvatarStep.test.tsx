@@ -14,7 +14,7 @@ describe('PlayerAvatarStep', () => {
   it('allows the Player to skip and continue with the fallback', () => {
     const complete = vi.fn()
     render(<PlayerAvatarStep gameCode="TEST" join={join} onComplete={complete} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Salta per ora' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continua senza foto' }))
     expect(complete).toHaveBeenCalledWith(null)
     expect(upload).not.toHaveBeenCalled()
   })
@@ -33,7 +33,7 @@ describe('PlayerAvatarStep', () => {
     render(<PlayerAvatarStep gameCode="TEST" join={join} onComplete={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('Scegli dalla galleria'), { target: { files: [new File(['x'], 'avatar.jpg', { type: 'image/jpeg' })] } })
     fireEvent.click(await screen.findByRole('button', { name: 'Cambia foto' }))
-    expect(await screen.findByRole('dialog', { name: 'LA TUA FOTO' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'La tua foto' })).toBeInTheDocument()
     expect(screen.getByLabelText('Scatta una foto avatar')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
     expect(screen.getByLabelText('Scegli dalla galleria')).toBeInTheDocument()

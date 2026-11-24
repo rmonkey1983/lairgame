@@ -6,14 +6,15 @@ import PlayerEntryPage from './PlayerEntryPage'
 
 const mocks = vi.hoisted(() => ({
   join: vi.fn(),
+  joinState: vi.fn(() => Promise.resolve({ ok: true, value: null as unknown })),
 }))
 vi.mock('../../domain/player/player.join', async () => {
   const actual = await vi.importActual<typeof import('../../domain/player/player.join')>('../../domain/player/player.join')
-  return { ...actual, joinGame: mocks.join }
+  return { ...actual, joinGame: mocks.join, getMyJoinState: mocks.joinState }
 })
 
 function renderEntry() {
-  return render(<MemoryRouter initialEntries={['/play/JOIN-ONE']}><Routes><Route path="/play/:gameCode" element={<PlayerEntryPage />} /><Route path="/play/:gameCode/profile" element={<p>profile route</p>} /></Routes></MemoryRouter>)
+  return render(<MemoryRouter initialEntries={['/play/JOIN-ONE']}><Routes><Route path="/play/:gameCode" element={<PlayerEntryPage />} /><Route path="/play/:gameCode/profile" element={<p>profile route</p>} /><Route path="/play/:gameCode/session" element={<p>session route</p>} /></Routes></MemoryRouter>)
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -26,6 +27,27 @@ describe('PlayerEntryPage', () => {
     expect(screen.queryByRole('heading', { name: 'Entra nella partita' })).not.toBeInTheDocument()
     expect(screen.queryByText('Codice partita')).not.toBeInTheDocument()
     expect(screen.queryByText('JOIN-ONE')).not.toBeInTheDocument()
+  })
+
+  it('gives the seat back to a device that already joined', async () => {
+    mocks.joinState.mockResolvedValueOnce({ ok: true, value: { nickname: 'Juli', table_number: 1, seat_number: 2 } })
+    renderEntry()
+    await userEvent.click(await screen.findByRole('button', { name: 'Riprendi il posto' }))
+    expect(screen.getByText('session route')).toBeInTheDocument()
+    expect(mocks.join).not.toHaveBeenCalled()
+  })
+
+  it('joins with a fresh identity only after the person says it is not them', async () => {
+    const user = userEvent.setup()
+    mocks.joinState.mockResolvedValueOnce({ ok: true, value: { nickname: 'Juli', table_number: 1, seat_number: 2 } })
+    mocks.join.mockResolvedValue({ ok: true, value: {} })
+    renderEntry()
+    await user.click(await screen.findByRole('button', { name: 'Non sono Juli' }))
+    await user.type(screen.getByLabelText('Nickname'), 'Ada')
+    await user.type(screen.getByLabelText('Numero tavolo'), '1')
+    await user.type(screen.getByLabelText('Numero posto'), '3')
+    await user.click(screen.getByRole('button', { name: 'Entra nel gioco' }))
+    expect(mocks.join).toHaveBeenCalledWith({ gameCode: 'JOIN-ONE', nickname: 'Ada', tableNumber: 1, seatNumber: 3, asNewPlayer: true })
   })
 
   it('validates fields and starts auth only after valid submit', async () => {

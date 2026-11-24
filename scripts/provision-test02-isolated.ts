@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
 
 import { createTest02AuthoritativeV2 } from '../src/domain/brain/test02-authoritative-v2.fixture'
@@ -8,7 +9,7 @@ const GAME_ID = 'a0000000-0000-0000-0000-000000000051'
 const SCENARIO_VERSION_ID = 'e0000000-0000-0000-0000-000000000016'
 const STAFF_ID = '40000000-0000-0000-0000-000000008390'
 const STAFF_AUTH_ID = '00000000-0000-0000-0000-000000008390'
-const PLAYER_IDS = ['8391', '8392', '8393', '8394', '8395'] as const
+const PLAYER_IDS = ['8391', '8392', '8393', '8394', '8395', '8396', '8397', '8398'] as const
 const PASSWORD = 'Isolated-TEST02!'
 
 function runtimeConfig() {
@@ -34,7 +35,7 @@ async function createAnonymousPlayerSession(apiUrl: string, publishableKey: stri
   if (signedIn.error || !signedIn.data.user || signedIn.data.user.is_anonymous !== true) {
     throw new Error(`TEST02_ANONYMOUS_PLAYER_FAILED: ${signedIn.error?.message ?? 'invalid anonymous user'}`)
   }
-  return signedIn.data.user.id
+  return { userId: signedIn.data.user.id, session: signedIn.data.session }
 }
 
 export async function main() {
@@ -50,7 +51,7 @@ export async function main() {
   if (existingPlayers.data?.length || existingPackage.data || existingTruth.data) throw new Error('TEST02_ISOLATED_FIXTURE_NOT_EMPTY')
 
   await ensureStaffUser(admin)
-  const playerAuthIds = await Promise.all(PLAYER_IDS.map(() => createAnonymousPlayerSession(apiUrl, publishableKey)))
+  const playerSessions = await Promise.all(PLAYER_IDS.map(() => createAnonymousPlayerSession(apiUrl, publishableKey)))
   const staffRow = await admin.from('staff_members').upsert({ id: STAFF_ID, auth_user_id: STAFF_AUTH_ID, display_name: 'Isolated TEST02 Staff', active: true })
   if (staffRow.error) throw new Error(`TEST02_STAFF_FAILED: ${staffRow.error.message}`)
 
@@ -59,9 +60,9 @@ export async function main() {
   const players = PLAYER_IDS.map((suffix, index) => ({
     id: `20000000-0000-0000-0000-00000000${suffix}`,
     game_id: GAME_ID,
-    auth_user_id: playerAuthIds[index]!,
-    table_id: tables.data[index < 2 ? 0 : 1]!.id,
-    seat_number: index < 2 ? index + 1 : index - 1,
+    auth_user_id: playerSessions[index]!.userId,
+    table_id: tables.data[index < 4 ? 0 : 1]!.id,
+    seat_number: index < 4 ? index + 1 : index - 3,
     nickname: `TEST02 ${index + 1}`,
   }))
   const roster = await admin.from('players').insert(players)
@@ -73,8 +74,21 @@ export async function main() {
   if (signedIn.error) throw new Error(`TEST02_STAFF_LOGIN_FAILED: ${signedIn.error.message}`)
   const authority = createTest02AuthoritativeV2(GAME_ID, { liar: players[0]!.id, accomplice: players[1]!.id, scapegoat: players[2]!.id, investigator: players[3]!.id })
   await provisionTest02AuthoritativeV2({ client: staff as never, supabaseUrl: apiUrl, environment: 'development', qaEnabled: '1', gameId: GAME_ID, scenarioVersionId: SCENARIO_VERSION_ID, packageValue: authority.package, catalog: authority.catalog, missionBlueprint: authority.missionBlueprint })
+  const manifestPath = process.env.LIAR_E2E_SESSION_MANIFEST ?? '/tmp/liar-system-test02-session-manifest.json'
+  await writeFile(manifestPath, JSON.stringify({
+    gameCode: 'TEST02',
+    players: players.map((player, index) => ({
+      index: index + 1,
+      playerId: player.id,
+      authUserId: player.auth_user_id,
+      nickname: player.nickname,
+      table: index < 4 ? 1 : 2,
+      seat: index < 4 ? index + 1 : index - 3,
+      session: playerSessions[index]!.session,
+    })),
+  }, null, 2), { mode: 0o600 })
   console.log('TEST02 isolated fixture ready')
-  return { gameId: GAME_ID, playerAuthIds }
+  return { gameId: GAME_ID, playerAuthIds: playerSessions.map((player) => player.userId), manifestPath }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

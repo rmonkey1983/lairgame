@@ -1,9 +1,9 @@
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import type { ReactNode } from 'react'
 
 function BrandLockup() {
-  return <div className="experience-brand" aria-label="Black Bulls Lab · A Cena Con Il Bugiardo">
-    <img className="experience-official-logo" src="/logo-ufficiale.png" alt="Black Bulls Lab · A Cena Con Il Bugiardo" />
+  return <div className="experience-brand" aria-label="Black Bulls Lab, A Cena Con Il Bugiardo">
+    <img className="experience-official-logo" src="/logo-ufficiale.png" alt="Black Bulls Lab, A Cena Con Il Bugiardo" />
   </div>
 }
 
@@ -14,30 +14,26 @@ export function StaffAuthShell({ title, children }: { title: string; children: R
 function RegiaSidebar({ gameCode }: { gameCode?: string }) {
   const base = gameCode ? `/admin/games/${gameCode}` : '/admin/games'
   const nav = [
-    ['dashboard', 'Dashboard', base],
-    ['experience', 'Esperienza', `${base}/experience`],
-    ['tables', 'Tavoli', `${base}/tables`],
-    ['players', 'Giocatori', `${base}/players`],
-    ['brain', 'Liar Brain', `${base}/liar-brain`],
-    ['events', 'Eventi', `${base}/events`],
-    ['roles', 'Ruoli', `${base}/roles`],
-    ['advanced', 'Avanzate', `${base}/advanced`],
-    ['danger', 'Danger zone', `${base}/danger`],
+    ['Conduzione', base],
+    ['Tavoli', `${base}/tables`],
+    ['Giocatori', `${base}/players`],
+    ['Liar Brain', `${base}/liar-brain`],
+    ['Dopo serata', `${base}/advanced`],
   ] as const
   return <aside className="regia-sidebar" aria-label="Navigazione Regia">
-    <div className="regia-sidebar-brand"><img className="sidebar-official-logo" src="/logo-ufficiale.png" alt="Black Bulls Lab · A Cena Con Il Bugiardo" /></div>
+    <img className="sidebar-official-logo" src="/logo-ufficiale.png" width="720" height="288" alt="A Cena Con Il Bugiardo" />
     <nav className="regia-sidebar-nav">
-      <p className="regia-sidebar-label">Command center</p>
-      {nav.slice(0, 6).map(([id, label, to]) => <NavLink key={id} end={id === 'dashboard'} to={to}>{label}</NavLink>)}
-      <div className="regia-sidebar-rule" />
-      {nav.slice(6, 8).map(([id, label, to]) => <NavLink key={id} to={to}>{label}</NavLink>)}
-      <div className="regia-sidebar-rule" />
-      <NavLink className="regia-sidebar-danger" to={nav[8][2]}>{nav[8][1]}</NavLink>
+      {nav.map(([label, to], index) => <NavLink key={label} end={index === 0} to={to}>{label}</NavLink>)}
+      <span className="regia-sidebar-rule" />
+      <Link to={`${base}/stage`} target="_blank">Schermo sala</Link>
+      <Link to={`${base}/cards`} target="_blank">QR dei tavoli</Link>
+      <span className="regia-sidebar-rule" />
+      <NavLink className="regia-sidebar-danger" to={`${base}/danger`}>Zona critica</NavLink>
     </nav>
   </aside>
 }
 
 export function RegiaShell({ children, gameCode, withSidebar = false }: { children: ReactNode; gameCode?: string; withSidebar?: boolean }) {
-  const content = <><header className="regia-topbar"><div className="regia-topbar-context"><span>REGIA</span>{gameCode && <strong>· {gameCode}</strong>}<i aria-hidden="true" />{gameCode && <small>LIVE CONTROL ROOM</small>}</div><div className="regia-topbar-label">A Cena Con Il Bugiardo</div></header><div className="regia-workspace">{children}</div></>
+  const content = <><header className="regia-topbar"><span>{gameCode ? `Regia, ${gameCode}` : 'Regia'}</span><span>A Cena Con Il Bugiardo</span></header><div className="regia-workspace">{children}</div></>
   return <main className={`regia-shell ${withSidebar ? 'has-sidebar' : 'single-column'}`}><div className="regia-shell-layout">{withSidebar && <RegiaSidebar gameCode={gameCode} />}<div className="regia-main">{content}</div></div></main>
 }

@@ -18,7 +18,7 @@ Realtime comunica cambiamento, non stato. Nessun polling o Presence in questa mi
 
 L’assegnazione ruoli invia un solo Broadcast privato `game_state_changed` sul topic `game:<game_id>` dopo il commit logico; il payload contiene solo `kind` e non è fonte di verità.
 
-Anche la submission di un final vote invia soltanto il wake-up `game_state_changed`; la Regia ricarica il read model Staff e il Player, se necessario, ricarica esclusivamente il proprio voto. Il lock finale registra uno snapshot DB, ma non introduce un nuovo evento Realtime.
+Anche la submission di un final vote invia soltanto il wake-up `staff_progress_changed`, ascoltato solo dalla Regia; la Regia ricarica il read model Staff e il Player, se necessario, ricarica esclusivamente il proprio voto. Il lock finale registra uno snapshot DB, ma non introduce un nuovo evento Realtime.
 Il bootstrap runtime BBL v0.72 non introduce eventi Realtime: il gate e la
 proiezione leggono autorità già persistita. Qualsiasi futuro consumer dovrà
 refetchare lo snapshot autorizzato; il runtime adapter non tratta Broadcast
@@ -36,3 +36,5 @@ Table-target Missions reuse `mission_state_changed` on the existing private game
 Final Theory V2 reuses `game_state_changed` on the existing private game topic.
 Submission and lock payloads contain no answer, choice, truth or correctness;
 Player and Regia refetch their authorized projections after the wake-up.
+
+`staff_progress_changed` (topic `game:<game_id>`, payload solo `kind`) segnala voti, risposte scoring, recovery ed esclusioni Player. I Player non lo ascoltano, così un voto non provoca refetch su tutti i telefoni. La pubblicazione della classifica usa `game_state_changed`.

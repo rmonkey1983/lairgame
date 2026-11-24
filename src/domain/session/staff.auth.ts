@@ -34,7 +34,7 @@ function getInitialStaffSession(): Promise<Session | null> {
       holder.subscription?.unsubscribe()
       globalThis.setTimeout(() => resolve(session), 0)
     }
-    const timeout = globalThis.setTimeout(() => settle(null), 10000)
+    const timeout = globalThis.setTimeout(() => { initialSessionPromise = null; settle(null) }, 10000)
     holder.subscription = client.auth.onAuthStateChange((event, session) => {
       if (event === 'INITIAL_SESSION') settle(session)
     }).data.subscription

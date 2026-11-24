@@ -127,10 +127,11 @@ function unavailable<T>(): Result<T> {
 }
 
 function mapReadError<T>(error: { message: string }): Result<T> {
-  const messages: Record<string, { code: 'NOT_FOUND' | 'FORBIDDEN' | 'UNAUTHORIZED'; message: string }> = {
+  const messages: Record<string, { code: 'NOT_FOUND' | 'FORBIDDEN' | 'UNAUTHORIZED' | 'CONFLICT'; message: string }> = {
     AUTH_REQUIRED: { code: 'UNAUTHORIZED', message: 'Sessione Staff non disponibile.' },
     STAFF_AUTH_REQUIRED: { code: 'FORBIDDEN', message: 'Accesso Staff richiesto.' },
     STAFF_ACCESS_DENIED: { code: 'FORBIDDEN', message: 'Accesso Regia non autorizzato.' },
+    REVEAL_NOT_READY: { code: 'CONFLICT', message: 'La classifica sarà disponibile dopo la Rivelazione.' },
     GAME_NOT_FOUND: { code: 'NOT_FOUND', message: 'Partita non trovata.' },
   }
   const mapped = messages[error.message]
@@ -158,6 +159,15 @@ export async function getStaffGameRoster(gameCode: string): Promise<Result<Staff
   if (!staffSupabaseClient) return unavailable<StaffGameRosterPlayer[]>()
   const { data, error } = await staffSupabaseClient.rpc('get_staff_game_roster', { game_code: gameCode })
   if (error) { logger.warn('Staff game roster failed', { cause: error }); return mapReadError(error) }
+  return ok(data ?? [])
+}
+
+export type StaffPlayerProfile = { player_id: string; participation_level: string; exposure_level: string; social_style: string }
+
+export async function getStaffPlayerProfiles(gameCode: string): Promise<Result<StaffPlayerProfile[]>> {
+  if (!staffSupabaseClient) return unavailable<StaffPlayerProfile[]>()
+  const { data, error } = await staffSupabaseClient.rpc('get_staff_player_profiles', { game_code: gameCode })
+  if (error) { logger.warn('Staff player profiles failed', { cause: error }); return mapReadError(error) }
   return ok(data ?? [])
 }
 

@@ -60,7 +60,7 @@ export function createProductionBrainAIProvider(config: BrainAIProviderConfig): 
             headers: { 'content-type': 'application/json', accept: 'application/json', ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) },
             body: JSON.stringify(payload),
             signal: controller.signal,
-            credentials: 'include',
+            credentials: 'omit',
           })
         } catch {
           if (controller.signal.aborted) throw new BrainAIProviderError('NETWORK_ERROR')

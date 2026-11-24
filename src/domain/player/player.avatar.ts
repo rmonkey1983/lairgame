@@ -30,7 +30,7 @@ export async function loadMyPlayerAvatars(gameCode: string): Promise<Result<Play
 export async function uploadMyPlayerAvatar(input: { gameCode: string; gameId: string; playerId: string; file: Blob }): Promise<Result<{ avatarPath: string }>> {
   if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
   const avatarPath = `${input.gameId}/${input.playerId}/avatar.webp`
-  const upload = await playerSupabaseClient.storage.from('player-avatars').upload(avatarPath, input.file, { upsert: true, contentType: 'image/webp', cacheControl: '3600' })
+  const upload = await playerSupabaseClient.storage.from('player-avatars').upload(avatarPath, input.file, { upsert: true, contentType: input.file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp', cacheControl: '3600' })
   if (upload.error) {
     logger.warn('Player avatar upload failed', { cause: upload.error })
     return fail(appError('NETWORK', 'Foto non caricata. Puoi riprovare o continuare senza avatar.', { cause: upload.error, retryable: true }))
@@ -65,6 +65,11 @@ export async function preparePlayerAvatar(file: File): Promise<Blob> {
   for (const quality of [0.82, 0.72, 0.62, 0.52]) {
     const blob = await canvasToBlob(canvas, 'image/webp', quality)
     if (blob.type === 'image/webp' && blob.size <= 300_000) return blob
+  }
+  // iOS Safari cannot encode WebP and silently returns PNG: use JPEG there.
+  for (const quality of [0.82, 0.72, 0.62, 0.52]) {
+    const blob = await canvasToBlob(canvas, 'image/jpeg', quality)
+    if (blob.type === 'image/jpeg' && blob.size <= 300_000) return blob
   }
   throw new Error('IMAGE_PROCESSING_FAILED')
 }

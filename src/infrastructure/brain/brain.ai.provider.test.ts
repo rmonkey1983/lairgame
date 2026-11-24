@@ -29,7 +29,7 @@ describe('Production Brain AI provider v0.16', () => {
     await createProductionBrainAIProvider({ endpoint: 'https://brain.example.test/evaluate', fetcher, getAccessToken: async () => 'staff-jwt' }).evaluate(request())
     const init = fetcher.mock.calls[0][1] as RequestInit
     const body = JSON.parse(String(init.body)) as BrainAIEndpointRequest
-    expect(fetcher).toHaveBeenCalledWith('https://brain.example.test/evaluate', expect.objectContaining({ method: 'POST', credentials: 'include', headers: expect.objectContaining({ authorization: 'Bearer staff-jwt' }) }))
+    expect(fetcher).toHaveBeenCalledWith('https://brain.example.test/evaluate', expect.objectContaining({ method: 'POST', credentials: 'omit', headers: expect.objectContaining({ authorization: 'Bearer staff-jwt' }) }))
     expect(body.request.sessionId).toBe('session-1')
     expect(body.prompt).toContain('Choose only from the supplied proposals')
     expect(JSON.stringify(body)).not.toContain('liarPlayerId')

@@ -1,32 +1,28 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 
 export default function HomePage() {
-  return <main className="welcome-page">
-    <header className="welcome-header">
-      <div className="welcome-brand" aria-label="Black Bulls Lab · A Cena Con Il Bugiardo">
-        <img className="welcome-official-logo" src="/logo-ufficiale.png" alt="Black Bulls Lab · A Cena Con Il Bugiardo" />
-      </div>
-      <span className="welcome-tag">LIAR SYSTEM · LIVE EXPERIENCE</span>
-    </header>
-    <div className="welcome-content">
-      <section className="welcome-hero" aria-labelledby="welcome-title">
-        <div>
-          <p className="welcome-kicker">Un gioco sociale dal vivo</p>
-          <h1 id="welcome-title" aria-label="Liar System">Qualcuno a questo tavolo <em>mente.</em></h1>
-          <p className="welcome-lede">Le decisioni accadono a tavola. La Regia tiene il filo, mentre tu osservi, dubiti e scegli da che parte stare.</p>
-          <nav className="welcome-actions" aria-label="Superfici Liar System">
-            <Link className="action" to="/admin/games">Apri la Control Room</Link>
-            <Link className="action action-secondary" to="/play/TEST01">Entra come Player</Link>
-          </nav>
-        </div>
-        <aside className="welcome-editorial" aria-label="Il gioco in tre parole">
-          <span className="welcome-editorial-number">03</span>
-          <span className="welcome-editorial-letter" aria-hidden="true">L</span>
-          <p>La verità lascia sempre tracce.</p>
-          <small>OSSERVA · CONFRONTA · RIVELA</small>
-        </aside>
-      </section>
-      <footer className="welcome-footer"><span>01 / Entra</span><span>02 / Osserva</span><span>03 / Dubita</span><span className="welcome-footer-note">BLACK BULLS LAB · PRIVATE EVENT SYSTEM</span></footer>
+  const navigate = useNavigate()
+  const [code, setCode] = useState('')
+  function enter(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const value = code.trim().toUpperCase()
+    if (value) navigate(`/play/${encodeURIComponent(value)}`)
+  }
+  return <main className="home">
+    <div className="home-figure" aria-hidden="true" />
+    <div className="home-copy">
+      <img className="home-logo" src="/logo-ufficiale.png" width="720" height="288" alt="A Cena Con Il Bugiardo" />
+      <h1>Qualcuno a questo tavolo mente.</h1>
+      <p>Una cena, un ruolo segreto, una bugia da smontare guardandosi negli occhi.</p>
+      <form className="home-form" onSubmit={enter}>
+        <label className="field" htmlFor="home-code">Codice partita
+          <input id="home-code" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={32} value={code} onChange={(event) => setCode(event.target.value)} />
+        </label>
+        <button className="action" type="submit" disabled={!code.trim()}>Siediti a tavola</button>
+      </form>
+      <p className="home-hint">Il codice è sul tavolo. Se hai il QR, inquadralo.</p>
+      <footer><span>Black Bulls Lab</span><Link to="/admin/games">Regia</Link></footer>
     </div>
   </main>
 }

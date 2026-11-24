@@ -39,16 +39,16 @@ export function PlayerAvatar({ name, size = 'md', avatarPath, src }: { name: str
 
 export function PlayerChoiceCard({ name, meta, avatarPath, selected, onSelect }: { name: string; meta?: string; avatarPath?: string | null; selected: boolean; onSelect: () => void }) {
   return <button type="button" className={`player-choice-card ${selected ? 'is-selected' : ''}`} aria-pressed={selected} onClick={onSelect}>
-    <PlayerAvatar name={name} avatarPath={avatarPath} />
+    <span className="choice-portrait"><PlayerAvatar name={name} avatarPath={avatarPath} /><i className="choice-nose" aria-hidden="true" /></span>
     <span className="player-choice-card-copy"><strong>{name}</strong>{meta && <small>{meta}</small>}</span>
     <span className="player-choice-card-mark" aria-hidden="true">{selected && <LineIcon type="check" weight="fill" size={18} />}</span>
   </button>
 }
 
-export function SegmentedConfidence({ name, value, onChange }: { name: string; value: 'LOW' | 'MEDIUM' | 'HIGH' | null; onChange: (value: 'LOW' | 'MEDIUM' | 'HIGH') => void }) {
+export function SegmentedConfidence({ name, value, onChange, disabled = false }: { disabled?: boolean; name: string; value: 'LOW' | 'MEDIUM' | 'HIGH' | null; onChange: (value: 'LOW' | 'MEDIUM' | 'HIGH') => void }) {
   return <div className="player-segmented-control" role="radiogroup" aria-label="Livello di sicurezza">
     {([['LOW', 'Poco'], ['MEDIUM', 'Abbastanza'], ['HIGH', 'Molto']] as const).map(([option, label]) => <label key={option} className={value === option ? 'is-selected' : ''}>
-      <input aria-label={`${label} sicuro`} type="radio" name={name} checked={value === option} onChange={() => onChange(option)} />
+      <input aria-label={`${label} sicuro`} type="radio" name={name} checked={value === option} disabled={disabled} onChange={() => onChange(option)} />
       {label}
     </label>)}
   </div>

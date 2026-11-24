@@ -12,6 +12,7 @@ export type CompleteGameResult = Readonly<{
   command_id: string
   completed_at: string
   avatar_paths: string[]
+  avatars_cleaned?: boolean
 }>
 
 export async function removePreparedGameAvatarObjects(paths: readonly string[]): Promise<boolean> {
@@ -41,8 +42,7 @@ export async function completeGameAndReset(gameCode: string, commandId = crypto.
     return fail(appError('CONFLICT', messages[error.message] ?? 'Partita non completata.', { cause: error, retryable: true }))
   }
   if (!data?.[0]) return fail(appError('UNKNOWN', 'Partita non completata.', { retryable: true }))
-  if (!await removePreparedGameAvatarObjects(data[0].avatar_paths ?? [])) {
-    return fail(appError('TEMPORARY_UNAVAILABLE', 'Game pronto, ma non è stato possibile pulire gli avatar della serata. Riprova.', { retryable: true }))
-  }
-  return ok(data[0] as CompleteGameResult)
+  // The reset already committed: leftover avatar files are reported, never shown as a failed command.
+  const avatarsCleaned = await removePreparedGameAvatarObjects(data[0].avatar_paths ?? [])
+  return ok({ ...data[0], avatars_cleaned: avatarsCleaned } as CompleteGameResult)
 }

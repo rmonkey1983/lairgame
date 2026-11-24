@@ -8,9 +8,9 @@ export type PlayerActiveMission = { missionId: string; type: PlayerMissionType; 
 
 const instructions: Record<PlayerMissionType, (target?: string) => string> = {
   OBSERVE_PLAYER: (target) => `Osserva ${target ?? 'il gruppo'} durante questa fase.`,
-  VERIFY_STATEMENT: (target) => `Verifica con ${target ?? 'un giocatore'} un'affermazione emersa.`,
+  VERIFY_STATEMENT: (target) => `Verifica con ${target ?? 'un giocatore'} un’affermazione emersa.`,
   GAIN_TRUST: (target) => `Prova a conquistare la fiducia di ${target ?? 'un giocatore'}.`,
-  SHARE_INFORMATION: (target) => `Condividi un'informazione con ${target ?? 'il gruppo'}.`,
+  SHARE_INFORMATION: (target) => `Condividi un’informazione con ${target ?? 'il gruppo'}.`,
   WITHHOLD_INFORMATION: () => 'Ascolta con attenzione e conserva per te un’informazione.',
   QUESTION_PLAYER: (target) => `Fai una domanda a ${target ?? 'un giocatore'} per chiarire un dubbio.`,
   PROTECT_PLAYER: (target) => `Sostieni ${target ?? 'un giocatore'} durante la discussione.`,

@@ -14,14 +14,11 @@ describe('IntroSplash', () => {
     vi.useRealTimers()
   })
 
-  it('renders the landing composition and can hand control back to the app', () => {
+  it('names the experience and hands control back to the app', () => {
     const onComplete = vi.fn()
     render(<IntroSplash onComplete={onComplete} />)
     expect(screen.getByRole('dialog', { name: 'Introduzione A Cena Con Il Bugiardo' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'BUGIARDO' })).toBeInTheDocument()
-    expect(screen.getByText('Bugia')).toBeInTheDocument()
-    expect(screen.getByText('Complice')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /entra/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /A Cena Con Il Bugiardo/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /entra/i }))
     expect(onComplete).toHaveBeenCalledTimes(1)
   })

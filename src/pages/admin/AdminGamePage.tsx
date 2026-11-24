@@ -34,6 +34,7 @@ import {
   getStaffTableTheories,
   getStaffPlayerFeedback,
   getStaffGameRoles,
+  getStaffPlayerProfiles,
   type StaffGameOverview,
   type StaffGameRosterPlayer,
   type StaffGameRole,
@@ -46,6 +47,7 @@ import {
   type StaffTableTheory,
   type StaffPlayerFeedback,
 } from "../../domain/session/staff.game.read";
+import { prepareGameScenario } from "../../domain/session/staff.game.scenario";
 import { subscribeToStaffGameState } from "../../domain/session/staff.game.realtime";
 import { BrainRegiaPanel } from "../../components/admin/BrainRegiaPanel";
 import { createBrainPersistence } from "../../infrastructure/brain/brain.persistence";
@@ -54,8 +56,10 @@ import { useLiveBrain } from "../../infrastructure/brain/useLiveBrain";
 import { createConfiguredProductionBrainAIProvider } from "../../infrastructure/brain/brain.ai.provider";
 import { staffSupabaseClient } from "../../lib/supabase/staff-client";
 import { getStaffMissionOutcomes, setStaffMissionOutcome, type MissionOutcome, type StaffGameMission } from "../../domain/session/staff.game.missions";
-import { releaseBblScenarioEvidence } from "../../infrastructure/brain/bbl-scenario-runtime.persistence";
+import { listPlayerExclusions, setPlayerExclusion } from "../../domain/session/staff.player-recovery";
+import { BblScenarioRuntimePersistenceError, releaseBblScenarioEvidence } from "../../infrastructure/brain/bbl-scenario-runtime.persistence";
 import { RegiaDashboardGrid } from "../../components/admin/RegiaDashboardGrid";
+import { PlayerRecoveryPanel } from "../../components/admin/PlayerRecoveryPanel";
 
 const lifecycleLabels: Record<GameLifecycle, string> = {
   draft: "Bozza",
@@ -68,7 +72,7 @@ const lifecycleLabels: Record<GameLifecycle, string> = {
 };
 const narrativePhaseLabels: Record<NarrativePhase, string> = {
   lobby: "Lobby",
-  role_reveal: "Role reveal",
+  role_reveal: "Scoperta ruoli",
   briefing: "Briefing",
   discovery: "Scoperta",
   comparison: "Confronto",
@@ -106,17 +110,15 @@ export default function AdminGamePage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const routePage = pathname.split('/').filter(Boolean).at(-1) === gameCode ? 'dashboard' : (pathname.split('/').filter(Boolean).at(-1) ?? 'dashboard');
-  const page = routePage === 'liar-brain' ? 'brain' : routePage;
+  const pageAliases: Record<string, string> = { 'liar-brain': 'brain', experience: 'dashboard', events: 'dashboard', roles: 'players' };
+  const page = pageAliases[routePage] ?? routePage;
   const pageMeta: Record<string, { title: string; subtitle: string }> = {
-    dashboard: { title: 'Dashboard', subtitle: 'Quadro generale della serata' },
-    experience: { title: 'Esperienza', subtitle: 'Controllo del ritmo e della fase narrativa' },
-    tables: { title: 'Tavoli', subtitle: 'Presenza e distribuzione dei giocatori' },
-    players: { title: 'Giocatori', subtitle: 'Roster operativo e stato delle conferme' },
-    brain: { title: 'Liar Brain', subtitle: 'Lettura operativa e segnali di gioco' },
-    events: { title: 'Eventi', subtitle: 'Alert e cambiamenti di stato significativi' },
-    roles: { title: 'Ruoli', subtitle: 'Assegnazioni e conferme dei Player' },
-    advanced: { title: 'Avanzate', subtitle: 'Strumenti secondari della Regia' },
-    danger: { title: 'Danger Zone', subtitle: 'Azioni distruttive e test' },
+    dashboard: { title: 'Conduzione', subtitle: 'Un passo alla volta' },
+    tables: { title: 'Tavoli', subtitle: 'Chi è seduto e di chi sospetta' },
+    players: { title: 'Giocatori', subtitle: 'Presenze, ruoli e recuperi' },
+    brain: { title: 'Liar Brain', subtitle: 'Segnali e proposte durante il gioco' },
+    advanced: { title: 'Dopo serata', subtitle: 'Missioni e opinioni dei giocatori' },
+    danger: { title: 'Zona critica', subtitle: 'Chiudi, interrompi o azzera la serata' },
   };
   const [overview, setOverview] = useState<StaffGameOverview | null>(null);
   const [roster, setRoster] = useState<StaffGameRosterPlayer[] | null>(null);
@@ -137,10 +139,13 @@ export default function AdminGamePage() {
   const [phaseCommandPending, setPhaseCommandPending] = useState(false);
   const [roleCommandPending, setRoleCommandPending] = useState(false);
   const [roleSelection, setRoleSelection] = useState<RoleSelectionStatus | null>(null);
+  const [scenarioPending, setScenarioPending] = useState(false);
   const [resetPending, setResetPending] = useState(false);
   const [resetConfirmationOpen, setResetConfirmationOpen] = useState(false);
   const [evidenceReleasePending, setEvidenceReleasePending] = useState(false);
   const [authorityReady, setAuthorityReady] = useState<boolean | null>(null);
+  const [excludedPlayerIds, setExcludedPlayerIds] = useState<string[]>([]);
+  const [exclusionPending, setExclusionPending] = useState<string | null>(null);
   const overviewPhaseRef = useRef<NarrativePhase | null>(null);
   const loadOverview = useCallback(async () => {
     if (!gameCode) return null;
@@ -177,6 +182,12 @@ export default function AdminGamePage() {
     if (!gameCode) return null;
     const result = await getRoleSelectionStatus(gameCode);
     if (result.ok) setRoleSelection(result.value);
+    return result;
+  }, [gameCode]);
+  const loadExclusions = useCallback(async () => {
+    if (!gameCode) return null;
+    const result = await listPlayerExclusions(gameCode);
+    if (result.ok) setExcludedPlayerIds(result.value);
     return result;
   }, [gameCode]);
   const loadClues = useCallback(async () => {
@@ -264,16 +275,16 @@ export default function AdminGamePage() {
       overviewPhaseRef.current = r.value.narrative_phase as NarrativePhase;
       void loadAuthorityStatus();
       setError(null);
-      void Promise.all([loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
+      void Promise.all([loadRoster(), loadRoles(), loadRoleSelection(), loadExclusions(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
       unsubscribe = subscribeToStaffGameState(r.value.id, () => {
-        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadRoleSelection(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
+        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadRoleSelection(), loadExclusions(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
       });
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadRoleSelection, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadFinalScoringProgress, loadTableScoringResults, loadTableTheories, loadPlayerFeedback]);
+  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadRoleSelection, loadExclusions, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadFinalScoringProgress, loadTableScoringResults, loadTableTheories, loadPlayerFeedback]);
   useEffect(() => {
     if (!gameCode || !roleSelection || !['SELECTING_LIAR', 'SELECTING_ACCOMPLICE'].includes(roleSelection.status)) return;
     const poll = window.setInterval(() => { void advanceRoleSelection(gameCode, crypto.randomUUID()).then(() => Promise.all([loadRoleSelection(), loadRoles()])); }, 2000);
@@ -293,9 +304,9 @@ export default function AdminGamePage() {
         setCommandPending(false);
         return;
       }
-      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
+      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadRoleSelection(), loadExclusions(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
       await loadAuthorityStatus();
-      setNotice("Partita completata. Il game è pronto per una nuova serata.");
+      setNotice(`Partita completata. Il game è pronto per una nuova serata.${completion.value.avatars_cleaned === false ? ' Alcune foto non sono state eliminate.' : ''}`);
       setCommandPending(false);
       return;
     }
@@ -315,7 +326,7 @@ export default function AdminGamePage() {
     }
     await Promise.all([loadOverview(), loadFinalVoteProgress(), loadFinalScoringProgress()]);
     await loadAuthorityStatus();
-    setNotice("Lifecycle aggiornato.");
+    setNotice("Stato partita aggiornato.");
     setCommandPending(false);
   }
   async function handlePhase(target: NarrativePhase) {
@@ -350,6 +361,16 @@ export default function AdminGamePage() {
     else setError(r.error.userMessage);
     setRoleCommandPending(false);
   }
+  async function handlePrepareScenario() {
+    if (!overview || !roster || scenarioPending) return;
+    setScenarioPending(true);
+    setError(null);
+    const r = await prepareGameScenario(overview, roster);
+    await loadAuthorityStatus();
+    if (r.ok) setNotice("Scenario pronto. Puoi avviare la partita.");
+    else setError(r.error.userMessage);
+    setScenarioPending(false);
+  }
   async function handleResetGame() {
     if (!gameCode || resetPending || !overview?.reset_enabled) return;
     setResetConfirmationOpen(false);
@@ -357,9 +378,9 @@ export default function AdminGamePage() {
     setError(null);
     const r = await resetGameForTesting(gameCode);
     if (r.ok) {
-      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
+      await Promise.all([loadOverview(), loadRoster(), loadRoles(), loadClues(), loadComparisons(), loadPressureRoutes(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadRoleSelection(), loadExclusions(), loadTableTheories(), loadPlayerFeedback(), loadMissions()]);
       await loadAuthorityStatus();
-      setNotice("Partita resettata. Il game è pronto per una nuova serata.");
+      setNotice(`Partita resettata. Il game è pronto per una nuova serata.${r.value.avatars_cleaned === false ? ' Alcune foto non sono state eliminate.' : ''}`);
       navigate(`/admin/games/${gameCode}`);
     } else setError(r.error.userMessage);
     setResetPending(false);
@@ -373,10 +394,20 @@ export default function AdminGamePage() {
       await Promise.all([loadOverview(), loadRoster(), loadClues()]);
       setNotice(`${release.deliveredCount} consegne personali registrate dal comando per la fase ${release.narrativePhase}.`);
     } catch (cause) {
-      setError(cause instanceof Error && cause.message.includes('RELEASE_FAILED') ? 'Impossibile rilasciare i frammenti in questa fase.' : 'Impossibile rilasciare i frammenti.');
+      setError(cause instanceof BblScenarioRuntimePersistenceError && cause.code === 'RELEASE_FAILED' ? 'Impossibile rilasciare i frammenti in questa fase.' : 'Impossibile rilasciare i frammenti.');
     } finally {
       setEvidenceReleasePending(false);
     }
+  }
+  async function handleExclusion(playerId: string, excluded: boolean) {
+    if (!gameCode || exclusionPending) return;
+    if (excluded && !window.confirm("Il Player è assente? La serata potrà proseguire senza le sue conferme e i suoi voti.")) return;
+    setExclusionPending(playerId);
+    setError(null);
+    const r = await setPlayerExclusion(gameCode, playerId, excluded);
+    if (!r.ok) setError(r.error.userMessage);
+    await Promise.all([loadExclusions(), loadFinalVoteProgress(), loadFinalScoringProgress()]);
+    setExclusionPending(null);
   }
   async function handleMissionOutcome(missionId: string, outcome: MissionOutcome) {
     if (!gameCode) return;
@@ -404,18 +435,21 @@ export default function AdminGamePage() {
         roles.length === roster.length)),
   );
   const acknowledgedCount = roles?.filter((role) => role.role_acknowledged).length ?? 0;
-  const acknowledgementsComplete = Boolean(rolesAssigned && roles && acknowledgedCount === roles.length);
+  const acknowledgementsComplete = Boolean(rolesAssigned && roles && roles.every((role) => role.role_acknowledged || excludedPlayerIds.includes(role.player_id)));
   const canAssign =
     overview?.lifecycle === "live" &&
     overview.narrative_phase === "lobby" &&
-    !rolesAssigned && !roleSelection;
+    !rolesAssigned && (!roleSelection || roleSelection.status === 'BLOCKED' || roleSelection.status === 'CANCELLED');
   const staffClient = staffSupabaseClient;
   const brainPersistence = useMemo(() => staffClient ? createBrainPersistence(staffClient) : null, [staffClient]);
   const brainConfig = useMemo(() => overview && roster && brainPersistence && staffClient ? {
     client: staffClient,
     persistence: brainPersistence,
     sessionId: overview.id,
-    loadContext: async () => buildStaffBrainContext(overview, roster),
+    loadContext: async () => {
+      const profiles = await getStaffPlayerProfiles(overview.code);
+      return buildStaffBrainContext(overview, roster, profiles.ok ? profiles.value : []);
+    },
     aiEnabled: import.meta.env.VITE_BRAIN_AI_ENABLED === "true",
     aiProvider: createConfiguredProductionBrainAIProvider(undefined, async () => (await staffClient.auth.getSession()).data.session?.access_token),
   } : null, [brainPersistence, overview, roster, staffClient]);
@@ -438,15 +472,15 @@ export default function AdminGamePage() {
   }, [brain, brainActionPending, brainPersistence, overview]);
   return (
     <RegiaShell gameCode={gameCode} withSidebar>
-      <div className="admin-game-content admin-game-layout max-w-2xl">
+      <div className="admin-game-content">
         <div className="regia-page-context">
-          <Link className="text-sm text-primary underline-offset-4" to="/admin/games">← Torna alle partite</Link>
+          <Link className="text-sm text-primary underline-offset-4" to="/admin/games">Torna alle partite</Link>
           <span className="sr-only">{gameCode}</span>
         </div>
         <div className="mt-8" aria-live="polite">
           {!overview && !error && (
             <p role="status" className="text-muted">
-              Caricamento overview…
+              Caricamento partita…
             </p>
           )}
           {error && (
@@ -461,7 +495,7 @@ export default function AdminGamePage() {
           )}
           {commandPending && (
             <p role="status" className="mt-4 text-sm text-muted">
-              Aggiornamento lifecycle in corso…
+              Aggiornamento stato partita in corso…
             </p>
           )}
           {phaseCommandPending && (
@@ -472,8 +506,8 @@ export default function AdminGamePage() {
           {overview && (
             <>
               <div className="regia-page-heading">
-                <div><p className="regia-kicker">{pageMeta[page]?.title ?? 'Regia'}</p><h1>{pageMeta[page]?.title ?? 'Regia'}</h1><p className="mt-2 text-sm text-muted">{pageMeta[page]?.subtitle}</p></div>
-                <div className="regia-event-context"><p className="admin-event-title text-xl font-semibold text-text">{overview.event_name}</p>{overview.scenario_title && <p className="admin-scenario-line mt-2 text-sm text-muted">Scenario: <span className="font-semibold text-text">{overview.scenario_title}</span> · Versione {overview.scenario_version_number}</p>}</div>
+                <div><p className="regia-kicker">Regia</p><h1>{pageMeta[page]?.title ?? 'Regia'}</h1><p className="mt-2 text-sm text-muted">{pageMeta[page]?.subtitle}</p></div>
+                <div className="regia-event-context"><p className="admin-event-title text-xl font-semibold text-text">{overview.event_name}</p>{overview.scenario_title && <p className="admin-scenario-line mt-2 text-sm text-muted">Scenario: <span className="font-semibold text-text">{overview.scenario_title}</span>, Versione {overview.scenario_version_number}</p>}</div>
               </div>
               {page === 'dashboard' && <>
               <RegiaDashboardGrid
@@ -481,7 +515,7 @@ export default function AdminGamePage() {
                 roster={roster}
                 roles={roles}
                 phaseLabels={narrativePhaseLabels}
-                allowed={allowed.filter((target) => target !== "aborted")}
+                allowed={allowed.filter((target) => target !== "completed" && target !== "aborted")}
                 nextPhase={nextPhase}
                 phaseActionLabels={narrativePhaseActionLabels}
                 canAssign={canAssign}
@@ -499,39 +533,31 @@ export default function AdminGamePage() {
                 brain={brain}
                 finalVoteProgress={finalVoteProgress}
                 finalScoringProgress={finalScoringProgress}
-              />
-              </>}
-              {page === 'experience' && <section className="regia-page-stack" aria-labelledby="experience-controls-title">
-                <article className="regia-command-panel regia-page-feature"><header className="regia-command-panel-header"><h2 id="experience-controls-title">Controllo esperienza</h2><span>{overview.lifecycle === 'live' ? 'LIVE' : 'STANDBY'}</span></header>
-                  <p className="regia-panel-label">Fase narrativa</p><p className="regia-phase-title">{narrativePhaseLabels[overview.narrative_phase as NarrativePhase] ?? overview.narrative_phase}</p>
-                  <p className="regia-phase-note">Il server resta autoritativo. Le azioni qui sotto aggiornano solo lo stato consentito per questa partita.</p>
-                  <div className="regia-page-actions">{nextPhase && <button className="action" type="button" disabled={phaseCommandPending || overview.lifecycle !== 'live' || (nextPhase === 'role_reveal' && !rolesAssigned) || (nextPhase === 'briefing' && !acknowledgementsComplete) || (nextPhase === 'reveal' && overview.narrative_phase === 'final_vote' && (!finalVoteProgress || finalVoteProgress.submitted < finalVoteProgress.eligible || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible))} onClick={() => void handlePhase(nextPhase)}>{phaseCommandPending ? 'Aggiornamento…' : narrativePhaseActionLabels[overview.narrative_phase as NarrativePhase]}</button>}{canAssign && <button className="action action-secondary" type="button" disabled={roleCommandPending || overview.player_count < 3 || roles === null} onClick={() => void handleAssignRoles()}>{roleCommandPending ? 'Avvio…' : 'Avvia selezione ruoli'}</button>}{['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}{allowed.map((target) => { const blocked = target === 'live' && overview.lifecycle === 'checkin_open' && authorityReady !== true; return <button key={target} className="action action-secondary" type="button" disabled={commandPending || blocked} onClick={() => void handleTransition(target)}>{commandPending ? 'Operazione…' : blocked ? 'SCENARIO NON PRONTO' : lifecycleActionLabel(overview.lifecycle as GameLifecycle, target)}</button> })}</div>
-                  {roleSelection && <p className="regia-action-note" role="status">{roleSelection.status === 'COMPLETED' ? 'Selezione completata' : roleSelection.status === 'BLOCKED' ? 'Nessun candidato disponibile: richiede intervento' : `Selezione in corso: ${roleSelection.selection_role === 'liar' ? 'Bugiardo' : 'Complice'} · In attesa di risposta · ${roleSelection.attempt_count} tentativi`}{roleSelection.incomplete_profiles > 0 ? ` · ${roleSelection.incomplete_profiles} profili incompleti nei tentativi` : ''}</p>}
-                  {overview.lifecycle === 'checkin_open' && allowed.includes('live') && authorityReady !== true && <p className="regia-action-note">La verità autoritativa della partita non è disponibile.</p>}
-                </article>
-
-              </section>}
-              {page === 'experience' && overview.narrative_phase === 'reveal' && <section className="regia-command-panel mt-6" aria-labelledby="scoring-publication-title"><header className="regia-command-panel-header"><h2 id="scoring-publication-title">Scoring e pubblicazione</h2><span>{finalScoringProgress ? `${finalScoringProgress.submitted}/${finalScoringProgress.eligible}` : '—'}</span></header><p className="regia-phase-note">Il calcolo resta server-side; la pubblicazione è disponibile solo dopo tutte le risposte obbligatorie.</p><button className="action" type="button" disabled={scoringPublishPending || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible} onClick={() => void handlePublishScoring()}>{scoringPublishPending ? 'Pubblicazione…' : tableScoringResults?.length ? 'Classifica pubblicata' : 'Pubblica classifica'}</button>{tableScoringResults?.map((result) => <p key={result.table_number} className="mt-3 text-text">Tavolo {result.table_number}: {result.score ?? '—'} punti · posizione {result.rank ?? '—'}</p>)}</section>}
-              {page === 'players' && <section className="regia-command-panel" aria-labelledby="players-page-title"><header className="regia-command-panel-header"><h2 id="players-page-title">Roster giocatori</h2><span>{roster?.length ?? overview.player_count} PRESENTI</span></header>{roster?.length ? <div className="regia-player-table"><div className="regia-player-table-header" aria-hidden="true"><span>Nome</span><span>Tavolo</span><span>Stato</span></div><ul className="regia-player-list">{roster.map((player) => { const role = roles?.find((item) => item.player_id === player.player_id); return <li key={player.player_id}><span className="regia-player-name"><strong>{player.nickname}</strong><small>Tavolo {player.table_number} · Posto {player.seat_number}</small></span><em className={role?.role_acknowledged ? 'is-confirmed' : ''}>{role ? (role.role_acknowledged ? 'Confermato' : 'In attesa') : 'Connesso'}</em></li> })}</ul></div> : <p className="regia-empty-state">Nessun Player connesso.</p>}</section>}
-              {page === 'events' && <section className="regia-command-panel" aria-labelledby="events-page-title"><header className="regia-command-panel-header"><h2 id="events-page-title">Eventi e alert</h2><span>{acknowledgementsComplete ? 'STATO' : 'ATTENZIONE'}</span></header>{!roster && <p className="regia-empty-state">Caricamento roster Player in corso.</p>}{rolesAssigned && !acknowledgementsComplete && <ul className="regia-alert-list"><li><span aria-hidden="true">!</span>{acknowledgedCount} / {roles?.length ?? 0} ruoli confermati</li><li><span aria-hidden="true">!</span>{Math.max((roles?.length ?? 0) - acknowledgedCount, 0)} giocatori ancora in attesa</li></ul>}{roster && rolesAssigned && acknowledgementsComplete && <p className="regia-empty-state">Nessuna anomalia operativa rilevata.</p>}</section>}
-              {page === 'experience' && <>
+                scenarioPending={scenarioPending}
+                onPrepareScenario={() => void handlePrepareScenario()}
+                actions={<>
+                  {['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}
+                  {overview.narrative_phase === 'lobby' && roleSelection && <p className="regia-action-note" role="status">{roleSelection.status === 'COMPLETED' ? 'Selezione ruoli completata.' : roleSelection.status === 'BLOCKED' ? 'Nessun candidato disponibile: parla con i Player e riavvia la selezione.' : `Selezione in corso: ${roleSelection.selection_role === 'liar' ? 'Bugiardo' : 'Complice'}, ${roleSelection.attempt_count} tentativi.`}{roleSelection.incomplete_profiles > 0 ? ` ${roleSelection.incomplete_profiles} profili incompleti.` : ''}</p>}
+                </>}
+              >
+              {overview.narrative_phase === 'reveal' && <section id="regia-scoring-results" className="regia-command-panel mt-6" aria-labelledby="scoring-publication-title"><header className="regia-command-panel-header"><h2 id="scoring-publication-title">Classifica</h2><span>{finalScoringProgress ? `${finalScoringProgress.submitted}/${finalScoringProgress.eligible}` : '—'}</span></header><p className="regia-phase-note">Pubblicala dopo aver svelato il Bugiardo. Appare sui telefoni e sullo schermo sala.</p>{tableScoringResults?.length ? <div className="regia-published-state" role="status"><span className="regia-published-state-mark" aria-hidden="true">✓</span><div><strong>Classifica pubblicata</strong><p>Visibile su telefoni e schermo sala.</p></div></div> : <><button className="action" type="button" disabled={scoringPublishPending || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible} onClick={() => void handlePublishScoring()}>{scoringPublishPending ? 'Pubblicazione…' : 'Pubblica classifica'}</button><p className="regia-action-note">{!finalScoringProgress ? 'Verifico le risposte.' : finalScoringProgress.submitted < finalScoringProgress.eligible ? `Mancano ${finalScoringProgress.eligible - finalScoringProgress.submitted} ricostruzioni.` : 'Puoi pubblicare.'}</p></>}{tableScoringResults?.filter((result) => result.score !== null).map((result) => <p key={result.table_number} className="mt-3 text-text">Tavolo {result.table_number}: {result.score ?? '—'} punti, posizione {result.rank ?? '—'}</p>)}</section>}
               {overview.narrative_phase === "briefing" && overview.briefing_title && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-briefing-title">
-                  <p className="text-sm uppercase tracking-[0.16em] text-muted">Briefing</p>
+                  <p className="text-sm text-muted">Briefing</p>
                   <h2 id="staff-briefing-title" className="mt-2 text-2xl font-semibold text-primary">{overview.briefing_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.briefing_body}</p>
                 </section>
               )}
               {overview.narrative_phase === "discovery" && overview.discovery_title && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-discovery-title">
-                  <p className="text-sm uppercase tracking-[0.16em] text-muted">Scoperta</p>
+                  <p className="text-sm text-muted">Scoperta</p>
                   <h2 id="staff-discovery-title" className="mt-2 text-2xl font-semibold text-primary">{overview.discovery_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.discovery_body}</p>
                 </section>
               )}
               {overview.narrative_phase === "discovery" && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-clues-title">
-                  <p className="text-sm uppercase tracking-[0.16em] text-muted">Frammenti dei tavoli</p>
+                  <p className="text-sm text-muted">Frammenti dei tavoli</p>
                   <h2 id="staff-clues-title" className="sr-only">Frammenti dei tavoli</h2>
                   <div className="mt-4 grid gap-4">
                     {Array.from({ length: 5 }, (_, index) => {
@@ -543,7 +569,7 @@ export default function AdminGamePage() {
               )}
               {overview.narrative_phase === "comparison" && overview.comparison_title && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-comparison-title">
-                  <p className="text-sm uppercase tracking-[0.16em] text-muted">Confronto</p>
+                  <p className="text-sm text-muted">Confronto</p>
                   <h2 id="staff-comparison-title" className="mt-2 text-2xl font-semibold text-primary">{overview.comparison_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.comparison_body}</p>
                   <div className="mt-6 grid gap-4">
@@ -553,7 +579,7 @@ export default function AdminGamePage() {
               )}
               {overview.narrative_phase === "pressure" && overview.pressure_title && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-pressure-title">
-                  <p className="text-sm uppercase tracking-[0.16em] text-muted">Pressione</p>
+                  <p className="text-sm text-muted">Pressione</p>
                   <h2 id="staff-pressure-title" className="mt-2 text-2xl font-semibold text-primary">{overview.pressure_title}</h2>
                   <p className="mt-4 whitespace-pre-wrap leading-7">{overview.pressure_body}</p>
                   <div className="mt-6 grid gap-4">
@@ -561,7 +587,9 @@ export default function AdminGamePage() {
                   </div>
                 </section>
               )}
+              </RegiaDashboardGrid>
               </>}
+              {page === 'players' && <><section className="regia-command-panel" aria-labelledby="players-page-title"><header className="regia-command-panel-header"><h2 id="players-page-title">Roster giocatori</h2><span>{roster?.length ?? overview.player_count} PRESENTI</span></header>{roster?.length ? <div className="regia-player-table"><div className="regia-player-table-header" aria-hidden="true"><span>Nome</span><span>Tavolo</span><span>Stato</span></div><ul className="regia-player-list">{roster.map((player) => { const role = roles?.find((item) => item.player_id === player.player_id); return <li key={player.player_id}><span className="regia-player-name"><strong>{player.nickname}</strong><small>Tavolo {player.table_number}, posto {player.seat_number}</small></span><em className={role?.role_acknowledged ? 'is-confirmed' : ''}>{excludedPlayerIds.includes(player.player_id) ? 'Assente' : role ? (role.role_acknowledged ? 'Confermato' : 'In attesa') : 'Connesso'}</em>{overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={exclusionPending !== null} onClick={() => void handleExclusion(player.player_id, !excludedPlayerIds.includes(player.player_id))}>{excludedPlayerIds.includes(player.player_id) ? 'Riammetti' : 'Segna assente'}<span className="sr-only"> {player.nickname}</span></button>}</li> })}</ul></div> : <p className="regia-empty-state">Nessun Player connesso.</p>}</section><PlayerRecoveryPanel gameCode={gameCode!} roster={roster} /></>}
               {page === 'tables' && <details open id="regia-tables" className="admin-disclosure admin-panel admin-roster" aria-labelledby="roster-title">
                 <summary><span><strong id="roster-title">Dettaglio tavoli</strong><small>{roster?.length ?? overview.player_count} / {overview.table_count * seatsPerTable} posti occupati</small></span><b>Mostra</b></summary>
                 {roster ? (
@@ -606,10 +634,10 @@ export default function AdminGamePage() {
                   </p>
                 )}
               </details>}
-              {page === 'tables' && <section className="mt-8 border-t border-border pt-6" aria-labelledby="table-theory-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Teorie del tavolo</p><h2 id="table-theory-title" className="mt-2 text-2xl font-semibold text-primary">Sospetti e cambi di teoria</h2>{tableTheories?.length ? <ul className="mt-4 grid gap-3">{tableTheories.map((theory) => <li key={theory.id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Tavolo {theory.table_number} · {theory.checkpoint}</strong><span className="text-sm text-muted">v{theory.revision} · {theory.confidence}</span></div><p className="mt-2">{theory.suspected_player_name}</p><p className="mt-1 text-sm text-muted">{theory.reason}</p></li>)}</ul> : <p className="mt-4 text-sm text-muted">Nessuna teoria registrata.</p>}</section>}
-              {page === 'roles' && rolesAssigned && (
-                <details open id="regia-roles" className="admin-disclosure admin-panel admin-roles" aria-labelledby="assigned-roles-title">
-                  <summary><span><strong id="assigned-roles-title">Ruoli assegnati</strong><small>{roles?.length ?? 0} giocatori · {acknowledgedCount} confermati</small></span><b>Mostra</b></summary>
+              {page === 'tables' && <section className="mt-8 border-t border-border pt-6" aria-labelledby="table-theory-title"><p className="text-sm text-muted">Teorie del tavolo</p><h2 id="table-theory-title" className="mt-2 text-2xl font-semibold text-primary">Sospetti e cambi di teoria</h2>{tableTheories?.length ? <ul className="mt-4 grid gap-3">{tableTheories.map((theory) => <li key={theory.id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Tavolo {theory.table_number}, {theory.checkpoint === 'CHECKPOINT_1' ? 'Teoria 1' : 'Teoria 2'}</strong><span className="text-sm text-muted">v{theory.revision}, {({ LOW: 'poco sicuri', MEDIUM: 'abbastanza sicuri', HIGH: 'molto sicuri' } as Record<string, string>)[theory.confidence] ?? theory.confidence}</span></div><p className="mt-2">{theory.suspected_player_name}</p><p className="mt-1 text-sm text-muted">{theory.reason}</p></li>)}</ul> : <p className="mt-4 text-sm text-muted">Nessuna teoria registrata.</p>}</section>}
+              {page === 'players' && rolesAssigned && (
+                <details id="regia-roles" className="admin-disclosure admin-panel admin-roles" aria-labelledby="assigned-roles-title">
+                  <summary><span><strong id="assigned-roles-title">Ruoli assegnati</strong><small>Segreto: apri solo se nessuno vede lo schermo</small></span><b>Mostra</b></summary>
                   <ul className="mt-4 grid gap-2">
                     {roles?.map((p) => (
                       <li
@@ -617,29 +645,31 @@ export default function AdminGamePage() {
                         className="role-row flex items-center justify-between border border-border px-3 py-2 text-sm"
                       >
                         <span className="font-semibold">{p.nickname}</span>
-                        <span className="text-right">{roleLabels[p.role]} · Tavolo {p.table_number}, posto {p.seat_number}<br /><span className={p.role_acknowledged ? "text-success" : "text-muted"}>{p.role_acknowledged ? "Confermato" : "In attesa"}</span></span>
+                        <span className="text-right">{roleLabels[p.role]}, Tavolo {p.table_number}, posto {p.seat_number}<br /><span className={p.role_acknowledged ? "text-success" : "text-muted"}>{p.role_acknowledged ? "Confermato" : "In attesa"}</span></span>
                       </li>
                     ))}
                   </ul>
                 </details>
               )}
-              {page === 'danger' && (overview.reset_enabled || allowed.includes("aborted")) && (
+              {page === 'danger' && (overview.reset_enabled || allowed.includes("aborted") || allowed.includes("completed")) && (
                 <details open id="regia-danger" className="admin-disclosure admin-danger" aria-labelledby="danger-zone-title">
-                  <summary><span><strong id="danger-zone-title">Danger zone</strong><small>Solo sviluppo e test</small></span><b>Mostra</b></summary>
+                  <summary><span><strong id="danger-zone-title">Operazioni irreversibili</strong><small>Archiviazione, interruzione e reset</small></span><b>Mostra</b></summary>
+                  <p className="regia-danger-intro">Queste azioni chiudono o cancellano la serata in corso.</p>
+                  {allowed.includes('completed') && <button className="action action-secondary mt-4 admin-danger-action" type="button" disabled={commandPending} onClick={() => void handleTransition("completed")}>{commandPending ? "Operazione…" : "Completa e archivia partita"}</button>}
                   {allowed.includes("aborted") && <button className="action action-secondary mt-4 admin-danger-action" type="button" disabled={commandPending} onClick={() => void handleTransition("aborted")}>
                     {commandPending ? "Operazione…" : "Interrompi partita"}
                   </button>}
-                  {overview.reset_enabled && <button className="action action-secondary mt-4" type="button" disabled={resetPending} onClick={() => setResetConfirmationOpen(true)}>
+                  {overview.reset_enabled && <button className="action action-secondary mt-4 admin-danger-action" type="button" disabled={resetPending} onClick={() => setResetConfirmationOpen(true)}>
                     {resetPending ? "Reset in corso…" : "Reset partita"}
                   </button>}
                 </details>
               )}
               {page === 'advanced' && missions && missions.length > 0 && <section className="mt-10 border-t border-border pt-6" aria-labelledby="mission-outcomes-title">
-                <p className="text-sm uppercase tracking-[0.16em] text-muted">Missioni</p>
+                <p className="text-sm text-muted">Missioni</p>
                 <h2 id="mission-outcomes-title" className="mt-2 text-2xl font-semibold text-primary">Esiti operativi</h2>
-                <ul className="mt-4 grid gap-3">{missions.map((mission) => <li key={mission.mission_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{mission.mission_type}</strong><span className="text-sm text-muted">{mission.status}</span></div><p className="mt-1 text-sm text-muted">Player {mission.player_id}{mission.target_display_name ? ` · obiettivo ${mission.target_display_name}` : ''} · fase {mission.phase}</p><p className="mt-2 text-sm">{mission.acknowledged_at ? 'Missione riconosciuta dal Player.' : 'In attesa di riconoscimento.'}</p>{mission.status === 'ACTIVE' && <div className="mt-3 flex flex-wrap gap-2"><button className="action" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'COMPLETED')}>Completa</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'FAILED')}>Fallita</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'EXPIRED')}>Scaduta</button></div>}</li>)}</ul>
+                <ul className="mt-4 grid gap-3">{missions.map((mission) => <li key={mission.mission_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{mission.mission_type}</strong><span className="text-sm text-muted">{mission.status}</span></div><p className="mt-1 text-sm text-muted">{roster?.find((player) => player.player_id === mission.player_id)?.nickname ?? 'Player'}{mission.target_display_name ? `, obiettivo ${mission.target_display_name}` : ''}, fase {mission.phase}</p><p className="mt-2 text-sm">{mission.acknowledged_at ? 'Missione riconosciuta dal Player.' : 'In attesa di riconoscimento.'}</p>{mission.status === 'ACTIVE' && <div className="mt-3 flex flex-wrap gap-2"><button className="action" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'COMPLETED')}>Completa</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'FAILED')}>Fallita</button><button className="action action-secondary" type="button" onClick={() => void handleMissionOutcome(mission.mission_id, 'EXPIRED')}>Scaduta</button></div>}</li>)}</ul>
               </section>}
-              {page === 'advanced' && <section className="mt-10 border-t border-border pt-6" aria-labelledby="player-feedback-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">Feedback privato</p><h2 id="player-feedback-title" className="mt-2 text-2xl font-semibold text-primary">Come ha vissuto la serata il tavolo</h2>{playerFeedback?.length ? <ul className="mt-4 grid gap-3">{playerFeedback.map((feedback) => <li key={feedback.player_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{feedback.nickname}</strong><span className="text-sm text-muted">NPS {feedback.recommend_score}</span></div><p className="mt-2 text-sm">Fun {feedback.fun}/5 · coinvolgimento {feedback.involvement}/5 · comfort {feedback.comfort}/5</p>{feedback.memorable_moment && <p className="mt-2 text-sm text-muted">“{feedback.memorable_moment}”</p>}</li>)}</ul> : <p className="mt-4 text-sm text-muted">Nessun feedback ricevuto.</p>}</section>}
+              {page === 'advanced' && <section className="mt-10 border-t border-border pt-6" aria-labelledby="player-feedback-title"><p className="text-sm text-muted">Feedback privato</p><h2 id="player-feedback-title" className="mt-2 text-2xl font-semibold text-primary">Come ha vissuto la serata il tavolo</h2>{playerFeedback?.length ? <ul className="mt-4 grid gap-3">{playerFeedback.map((feedback) => <li key={feedback.player_id} className="border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{feedback.nickname}</strong><span className="text-sm text-muted">NPS {feedback.recommend_score}</span></div><p className="mt-2 text-sm">Divertimento {feedback.fun}/5, coinvolgimento {feedback.involvement}/5, agio {feedback.comfort}/5</p>{feedback.memorable_moment && <p className="mt-2 text-sm text-muted">“{feedback.memorable_moment}”</p>}</li>)}</ul> : <p className="mt-4 text-sm text-muted">Nessun feedback ricevuto.</p>}</section>}
               {page === 'brain' && brainConfig && <section id="regia-brain-details" className="admin-disclosure-body brain-page-panel">
                 <BrainRegiaPanel {...brain} onApprove={approveBrainProposal} onReject={rejectBrainProposal} onExecute={executeBrainProposal} pendingProposalId={brainActionPending} />
               </section>}

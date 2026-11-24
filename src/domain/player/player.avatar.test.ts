@@ -35,6 +35,11 @@ describe('preparePlayerAvatar', () => {
     await expect(preparePlayerAvatar(file)).rejects.toThrow('IMAGE_PROCESSING_FAILED')
   })
 
+  it('falls back to JPEG when the browser cannot encode WebP', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback, type) => callback(new Blob(['x'], { type: type === 'image/jpeg' ? 'image/jpeg' : 'image/png' })))
+    expect((await preparePlayerAvatar(file)).type).toBe('image/jpeg')
+  })
+
   it('releases the decoded bitmap when canvas drawing fails', async () => {
     drawImage.mockImplementationOnce(() => { throw new Error('DRAW_FAILED') })
     await expect(preparePlayerAvatar(file)).rejects.toThrow('DRAW_FAILED')

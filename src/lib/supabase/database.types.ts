@@ -1513,6 +1513,38 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_staff_player_profiles: {
+        Args: { game_code: string }
+        Returns: { exposure_level: string; participation_level: string; player_id: string; social_style: string }[]
+      }
+      list_player_exclusions: {
+        Args: { game_code: string }
+        Returns: { excluded_player_id: string }[]
+      }
+      reject_player_recovery: {
+        Args: { request_id: string }
+        Returns: { recovery_request_id: string; status: string }[]
+      }
+      set_player_exclusion: {
+        Args: { command_id: string; excluded: boolean; game_code: string; player_id: string }
+        Returns: { excluded_player_id: string; is_excluded: boolean }[]
+      }
+      approve_player_recovery: {
+        Args: { request_id: string }
+        Returns: { approved_at: string; game_id: string; player_id: string; request_id: string; status: string }[]
+      }
+      create_player_recovery_challenge: {
+        Args: { command_id: string; game_code: string; player_id: string }
+        Returns: { challenge_code: string; expires_at: string; game_code: string; nickname: string; player_id: string; request_id: string }[]
+      }
+      list_player_recovery_requests: {
+        Args: { game_code: string }
+        Returns: { expires_at: string; nickname: string; player_id: string; request_id: string; requested_at: string | null; seat_number: number; status: string; table_number: number }[]
+      }
+      request_player_recovery: {
+        Args: { challenge_code: string; game_code: string }
+        Returns: { expires_at: string; game_code: string; player_id: string; request_id: string; status: string }[]
+      }
       complete_game_and_reset: {
         Args: { command_id: string; game_code: string }
         Returns: {

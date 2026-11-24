@@ -36,7 +36,7 @@ Stimolo → interazione → conseguenza → dubbio → decisione. Verità centra
 
 ## Acceptance criteria
 
-Un game selezionato esplicitamente; 30 join su 5 tavoli; ruoli unici; nessun leak; mission/clue corretti; ledger senza doppio movimento; asta e voto idempotenti; reveal immutabile; refresh/reconnect recuperabili; Regia vede stato reale; test V1 completo passa.
+Un game selezionato esplicitamente; 30 join su 5 tavoli; ruoli unici; nessun leak; mission/clue corretti; voto idempotente; reveal immutabile; refresh/reconnect recuperabili; Regia vede stato reale; test V1 completo passa.
 
 ## Definition of done
 

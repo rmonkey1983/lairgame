@@ -11,6 +11,14 @@ export type RoleSelectionStatus = {
   blocked_reason: string | null
 }
 
+const startMessages: Record<string, string> = {
+  ROSTER_NOT_READY: 'Completa tavoli e posti prima della selezione.',
+  MIN_PLAYERS_REQUIRED: 'Servono almeno 3 partecipanti.',
+  ROLES_ALREADY_ASSIGNED: 'I ruoli sono già stati assegnati.',
+  GAME_NOT_LIVE: 'La partita deve essere live.',
+  GAME_NOT_IN_LOBBY: 'La selezione si avvia solo dalla lobby.',
+}
+
 function unavailable<T>(): Result<T> { return fail(appError('TEMPORARY_UNAVAILABLE', 'Comandi Regia non disponibili.')) }
 
 export async function getRoleSelectionStatus(gameCode: string): Promise<Result<RoleSelectionStatus | null>> {
@@ -23,7 +31,7 @@ export async function getRoleSelectionStatus(gameCode: string): Promise<Result<R
 export async function startRoleSelection(gameCode: string, commandId: string): Promise<Result<void>> {
   if (!staffSupabaseClient) return unavailable()
   const { error } = await staffSupabaseClient.rpc('start_role_selection', { game_code: gameCode, command_id: commandId })
-  return error ? fail(appError('CONFLICT', error.message === 'ROSTER_NOT_READY' ? 'Completa tavoli e posti prima della selezione.' : 'Impossibile avviare la selezione.', { cause: error })) : ok(undefined)
+  return error ? fail(appError('CONFLICT', startMessages[error.message] ?? 'Impossibile avviare la selezione.', { cause: error })) : ok(undefined)
 }
 
 export async function advanceRoleSelection(gameCode: string, commandId: string): Promise<Result<void>> {

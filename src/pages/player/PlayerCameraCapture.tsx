@@ -109,11 +109,13 @@ export default function PlayerCameraCapture({ fallbackInputRef, onUsePhoto, onCa
     canvas.width = 512
     canvas.height = 512
     const context = canvas.getContext('2d')
-    if (!context) { stopStream(); setState('error'); return }
+    if (!context) { stopStream(); setCameraError('Scatto non riuscito. Riprova.'); setState('error'); return }
     context.drawImage(video, sourceX, sourceY, side, side, 0, 0, 512, 512)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', .9))
-    if (!blob || !mountedRef.current) { stopStream(); setState('error'); return }
-    const file = new File([blob], 'camera-capture.webp', { type: 'image/webp' })
+    if (!mountedRef.current) { stopStream(); return }
+    if (!blob) { stopStream(); setCameraError('Scatto non riuscito. Riprova.'); setState('error'); return }
+    // Safari ignores the requested WebP type: keep the type actually produced.
+    const file = new File([blob], blob.type === 'image/webp' ? 'camera-capture.webp' : 'camera-capture.png', { type: blob.type || 'image/webp' })
     stopStream()
     const nextUrl = URL.createObjectURL(file)
     setCapturedFile(file)
@@ -130,10 +132,10 @@ export default function PlayerCameraCapture({ fallbackInputRef, onUsePhoto, onCa
 
   return <div className="player-camera-backdrop" role="presentation">
     <div className="player-camera-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="player-camera-title" tabIndex={-1}>
-      <header className="player-camera-header"><div><p className="player-overline">Avatar</p><h2 id="player-camera-title">LA TUA FOTO</h2></div><button className="player-camera-close" type="button" onClick={closeCamera} aria-label="Chiudi fotocamera">×</button></header>
+      <header className="player-camera-header"><div><h2 id="player-camera-title">La tua foto</h2></div><button className="player-camera-close" type="button" onClick={closeCamera} aria-label="Chiudi fotocamera">×</button></header>
       <div className={`player-camera-stage ${state === 'captured' ? 'is-captured' : ''}`}>
         {state !== 'captured' && <><video ref={videoRef} className="player-camera-video" autoPlay muted playsInline aria-label="Anteprima fotocamera" /><div className="player-camera-crop" aria-hidden="true" /></>}
-        {state === 'captured' && capturedUrl && <img className="player-camera-captured" src={capturedUrl} alt="Foto catturata per l'avatar" />}
+        {state === 'captured' && capturedUrl && <img className="player-camera-captured" src={capturedUrl} alt="Foto catturata per l’avatar" />}
         {state === 'starting' && <p className="player-camera-status" role="status">Attivo la fotocamera…</p>}
         {state === 'capturing' && <p className="player-camera-status" role="status">Scatto in corso…</p>}
         {state === 'error' && <p className="player-camera-status player-camera-status-error" role="alert">{cameraError}</p>}

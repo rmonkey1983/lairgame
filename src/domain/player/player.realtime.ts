@@ -11,6 +11,7 @@ export function subscribeToPlayerGameState(
   const client = playerSupabaseClient
   if (!client || !gameId) return () => undefined
   let closed = false
+  let joinedOnce = false
   const channel: RealtimeChannel = client
     .channel(`game:${gameId}`, { config: { private: true } })
     .on('broadcast', { event: 'game_state_changed' }, () => {
@@ -30,6 +31,8 @@ export function subscribeToPlayerGameState(
     }
     if (closed) return
     channel.subscribe((status) => {
+      // A rejoin may have missed broadcasts: ask for a fresh authoritative snapshot.
+      if (!closed && status === 'SUBSCRIBED') { if (joinedOnce) onStateChanged(); joinedOnce = true }
       if (!closed && (status === 'SUBSCRIBED' || status === 'TIMED_OUT' || status === 'CLOSED')) onStatus?.(status)
     })
   })()

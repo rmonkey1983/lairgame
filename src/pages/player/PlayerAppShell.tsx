@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Liar } from '../../components/common/Liar'
 import { LineIcon, PlayerAvatar } from './PlayerVisualPrimitives'
 
 type Props = Readonly<{
@@ -21,17 +22,15 @@ export default function PlayerAppShell({ phase, progress, identity, avatarPath, 
 
   return <div className={`player-app-shell ${phaseMood} ${className}`.trim()}>
     <header className="player-app-header">
-      <div className="player-app-phase-wrap">
-        {identity ? <PlayerAvatar name={identity} avatarPath={avatarPath} /> : onBack ? <button type="button" className="player-app-back" aria-label="Indietro" onClick={onBack}><LineIcon type="back" size={20} /></button> : <span className="player-app-back-placeholder" aria-hidden="true" />}
+      {identity ? <PlayerAvatar name={identity} avatarPath={avatarPath} /> : onBack ? <button type="button" className="player-app-back" aria-label="Indietro" onClick={onBack}><LineIcon type="back" size={20} /></button> : null}
+      <div className="player-app-titles">
+        {(identity || secondaryMeta) && <div className="player-app-identity-chip">{identity && <strong>{identity}</strong>}{secondaryMeta && <span>{secondaryMeta}</span>}</div>}
         <p className="player-app-phase">{phase}</p>
       </div>
-      <div className="player-app-meta">
-        {progress && <span>{progress}</span>}
-      </div>
+      {progress && <span className="player-app-meta">{progress}</span>}
     </header>
-    <div className="player-app-progress" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }} /></div>
-    {(identity || secondaryMeta) && <div className="player-app-identity-chip">{identity && <span>{identity}</span>}{secondaryMeta && <span>{secondaryMeta}</span>}</div>}
-    <main className="player-app-main">{children}</main>
+    <div className={`player-app-progress ${progressPercent > 0 ? '' : 'is-empty'}`} aria-hidden="true"><Liar nose={0} /><span style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }} /></div>
+    <div className="player-app-main">{children}</div>
     {hasFooter && <footer className="player-app-footer">
       {secondary}
       {footer}

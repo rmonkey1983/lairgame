@@ -1,10 +1,12 @@
 export type BrainAIValidationResult = { valid: true } | { valid: false; reason: 'MALFORMED_REQUEST' | 'FORBIDDEN_FIELD' }
 
 const requestKeys = new Set(['sessionId', 'phase', 'metrics', 'decisions', 'allowedDirectorProposals', 'allowedMissionProposals', 'constraints'])
-const metricKeys = new Set(['liarExposure', 'roleExposure', 'theoryDiversity', 'participationBalance', 'trustCoverage', 'trustConcentration', 'suspicionCoverage', 'theoryShiftRate', 'averageTheoryChanges', 'liarConfidence', 'playerActivity', 'tableMetrics'])
+const metricKeys = new Set(['liarExposure', 'roleExposure', 'theoryDiversity', 'participationBalance', 'trustCoverage', 'trustConcentration', 'suspicionCoverage', 'theoryShiftRate', 'averageTheoryChanges', 'liarConfidence', 'playerActivity', 'tableMetrics', 'missionOutcomes'])
 const proposalKeys = new Set(['id', 'mode', 'sourceDecisionType', 'strategy', 'scope', 'priority', 'evidence', 'missionProposal', 'status'])
 const missionKeys = new Set(['missionId', 'type', 'playerId', 'targetPlayerId', 'phase', 'status', 'exposureLevel'])
-const forbiddenKeyPattern = /(?:scenario.?truth|real.?name|email|phone|age|gender|personal|auth|credential|password|secret|database|db.?row|token|tool)/i
+// Whole-word match on camelCase/snake_case keys: "age" must not match "coverage" or "average".
+const forbiddenKeyPattern = /(?:^|_)(?:scenario_?truth|real_?name|email|phone|age|gender|personal|auth|credentials?|password|secrets?|database|db_?row|tokens?|tools?)(?:_|$)/
+function normalizeKey(key: string): string { return key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').toLowerCase() }
 
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value) }
 function exactKeys(value: Record<string, unknown>, allowed: Set<string>): boolean { return Object.keys(value).every((key) => allowed.has(key)) }
@@ -12,7 +14,7 @@ function exactKeys(value: Record<string, unknown>, allowed: Set<string>): boolea
 function containsForbiddenKey(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(containsForbiddenKey)
   if (!isRecord(value)) return false
-  return Object.entries(value).some(([key, child]) => forbiddenKeyPattern.test(key) || containsForbiddenKey(child))
+  return Object.entries(value).some(([key, child]) => forbiddenKeyPattern.test(normalizeKey(key)) || containsForbiddenKey(child))
 }
 
 function validMetrics(value: unknown): boolean {

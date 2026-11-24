@@ -12,7 +12,7 @@ describe('PlayerAppShell', () => {
       phase="Pressione"
       progress="Ascolta"
       identity="Visual Player"
-      secondaryMeta="Tavolo 1 · Posto 1"
+      secondaryMeta="Tavolo 1, posto 1"
       progressPercent={48}
       secondary={<div>Archivio personale</div>}
       footer={<button type="button">Ho letto</button>}

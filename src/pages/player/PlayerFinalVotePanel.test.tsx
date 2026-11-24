@@ -16,7 +16,7 @@ describe('PlayerFinalVotePanel', () => {
     expect(screen.getByRole('heading', { name: 'È il momento.' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ada' })).toBeInTheDocument()
     expect(screen.getByLabelText('Poco sicuro')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Blocca il voto' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Invia il voto' })).toBeDisabled()
     expect(screen.queryByText(/liar|role|sospetto|percentuale/i)).not.toBeInTheDocument()
   })
 

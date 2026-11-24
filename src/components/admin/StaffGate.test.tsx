@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { StaffGate } from './StaffGate'
 
 const getAccess = vi.hoisted(() => vi.fn())
-vi.mock('../../domain/session/staff.auth', () => ({ getCurrentStaffAccess: getAccess, signOutStaff: vi.fn().mockResolvedValue({ ok: true, value: undefined }) }))
+const signOut = vi.hoisted(() => vi.fn())
+vi.mock('../../domain/session/staff.auth', () => ({ getCurrentStaffAccess: getAccess, signOutStaff: signOut }))
 
 function renderGate(path = '/admin/games') {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route element={<StaffGate />}><Route path="/admin/games" element={<p>authorized content</p>} /><Route path="/admin/games/:gameCode/liar-brain" element={<p>brain authorized content</p>} /></Route><Route path="/admin/login" element={<p>login content</p>} /></Routes></MemoryRouter>)
@@ -59,4 +60,10 @@ describe('StaffGate', () => {
     expect(await screen.findByText('login content')).toBeInTheDocument()
   })
 
+  it('keeps the Staff session and offers retry on a transient failure', async () => {
+    getAccess.mockResolvedValue({ ok: false, error: { userMessage: 'Rete', retryable: true } })
+    renderGate()
+    expect(await screen.findByRole('button', { name: 'Riprova' })).toBeInTheDocument()
+    expect(signOut).not.toHaveBeenCalled()
+  })
 })

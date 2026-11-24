@@ -103,6 +103,8 @@ export function createLiveBrainRealtime(client: Client, persistence: BrainPersis
   let evaluatedAIFingerprint = ''
   let aiState: LiveBrainAIState = { status: options.aiEnabled ? 'IDLE' : 'DISABLED' }
   let aiInFlight: Promise<void> | undefined
+  let reloadQueued = false
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
   let pendingAIEvaluation: { snapshot: LiveBrainSnapshot; context: BrainRealtimeContext } | undefined
   options.onAIState?.(aiState)
 
@@ -208,7 +210,8 @@ export function createLiveBrainRealtime(client: Client, persistence: BrainPersis
 
   const reconcile = async (kind: 'hydration' | 'reconciliation' | 'evaluation') => {
     if (stopped) return
-    if (reloadInFlight) return reloadInFlight
+    // A change that lands during a reload queues exactly one more reload.
+    if (reloadInFlight) { reloadQueued = true; return reloadInFlight }
     setStatus(kind === 'hydration' ? 'HYDRATING' : status === 'LIVE' ? 'LIVE' : 'RECONNECTING')
     reloadInFlight = loadAndEvaluate(true)
       .catch((error) => {
@@ -217,6 +220,7 @@ export function createLiveBrainRealtime(client: Client, persistence: BrainPersis
       })
       .finally(() => {
         reloadInFlight = undefined
+        if (reloadQueued && !stopped) { reloadQueued = false; void reconcile('reconciliation') }
       })
     return reloadInFlight
   }
@@ -256,6 +260,7 @@ export function createLiveBrainRealtime(client: Client, persistence: BrainPersis
     } catch (error) {
       setStatus('ERROR')
       options.onError?.(error, 'subscription')
+      if (!stopped) { clearTimeout(retryTimer); retryTimer = setTimeout(() => void reconnect(), 5000) }
     } finally {
       reconnecting = false
     }
@@ -274,6 +279,7 @@ export function createLiveBrainRealtime(client: Client, persistence: BrainPersis
     },
     stop: async () => {
       stopped = true
+      clearTimeout(retryTimer)
       setStatus('STOPPED')
       const oldChannel = channel
       channel = undefined

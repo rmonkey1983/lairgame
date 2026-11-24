@@ -36,7 +36,7 @@ RLS deny-by-default. Player anonimo vincolato a `players.auth_user_id = auth.uid
 
 ## Database e migrazioni
 
-Prima progettare e approvare decisioni. Migrazioni additive, ordinate, reversibili quando possibile; mai modificare migrazione già applicata. Nessun `db push`, deploy o operazione Supabase remota senza richiesta esplicita. Ledger Coin append-only; saldo derivato; idempotency/correlation key obbligatoria.
+Prima progettare e approvare decisioni. Migrazioni additive, ordinate, reversibili quando possibile; mai modificare migrazione già applicata. Nessun `db push`, deploy o operazione Supabase remota senza richiesta esplicita. Idempotency/correlation key obbligatoria.
 
 ## Realtime
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PageShell } from '../../components/common/PageShell'
 import { getMyPlayerState, isPlayerNotJoined, type PlayerGameState } from '../../domain/player/player.state'
@@ -22,14 +22,18 @@ import { LineIcon } from './PlayerVisualPrimitives'
 import { loadMyPlayerAvatars, type PlayerAvatarRecord } from '../../domain/player/player.avatar'
 import { getMyRoleOffer, getMyRolePartner, respondToMyRoleOffer, type MyRoleOffer } from '../../domain/player/player.role-selection'
 import PlayerRoleOfferDialog from './PlayerRoleOfferDialog'
+import PlayerRoleCard from './PlayerRoleCard'
+import { ActCurtain, Doorway, RevealGate, TalkCover } from './PlayerMoments'
+import { getGameAct, getGameActProgress } from '../../domain/game/game.acts'
+import { buzz } from '../../lib/haptics'
 
 function PlayerTableFragment({ state }: { state: PlayerGameState }) {
   const visiblePhases = new Set(['discovery', 'comparison', 'pressure', 'deliberation', 'final_vote', 'reveal'])
   if (!visiblePhases.has(state.narrative_phase) || !state.clue_title || !state.clue_body) return null
   return <section className="player-fragment" aria-labelledby="player-table-fragment-title">
-    <p className="text-sm uppercase tracking-[0.16em] text-muted">Frammento del tavolo</p>
-    <h2 id="player-table-fragment-title" className="mt-2 text-2xl font-semibold text-primary">{state.clue_title}</h2>
-    <p className="mt-3 whitespace-pre-wrap leading-7 text-text">{state.clue_body}</p>
+    <p className="player-overline">Frammento del tavolo</p>
+    <h2 id="player-table-fragment-title">{state.clue_title}</h2>
+    <p className="player-copy">{state.clue_body}</p>
   </section>
 }
 
@@ -46,7 +50,7 @@ export default function PlayerShellPage() {
   const [finalVoteCandidates, setFinalVoteCandidates] = useState<PlayerFinalVoteCandidate[]>([])
   const [finalVote, setFinalVote] = useState<PlayerFinalVote | null>(null)
   const [selectedFinalVoteTarget, setSelectedFinalVoteTarget] = useState<string | null>(null)
-  const [finalVoteLoading, setFinalVoteLoading] = useState(false)
+  const [finalVoteLoading, setFinalVoteLoading] = useState(true)
   const [finalVoteSubmitting, setFinalVoteSubmitting] = useState(false)
   const [finalVoteError, setFinalVoteError] = useState<string | null>(null)
   const [selectedFinalVoteConfidence, setSelectedFinalVoteConfidence] = useState<PlayerFinalVote['confidence']>(null)
@@ -56,7 +60,7 @@ export default function PlayerShellPage() {
   const [selectedScoringCentralLieId, setSelectedScoringCentralLieId] = useState<string | null>(null)
   const [selectedScoringEvidenceIds, setSelectedScoringEvidenceIds] = useState<string[]>([])
   const [selectedScoringConfidence, setSelectedScoringConfidence] = useState<PlayerFinalScoringAnswer['confidence']>(null)
-  const [finalScoringLoading, setFinalScoringLoading] = useState(false)
+  const [finalScoringLoading, setFinalScoringLoading] = useState(true)
   const [finalScoringSubmitting, setFinalScoringSubmitting] = useState(false)
   const [finalScoringError, setFinalScoringError] = useState<string | null>(null)
   const [reveal, setReveal] = useState<PlayerFinalReveal | null>(null)
@@ -82,6 +86,16 @@ export default function PlayerShellPage() {
   const [roleOfferPending, setRoleOfferPending] = useState(false)
   const [roleOfferError, setRoleOfferError] = useState<string | null>(null)
   const [rolePartner, setRolePartner] = useState<string | null>(null)
+  const [roleSeen, setRoleSeen] = useState(false)
+  const [roleOpen, setRoleOpen] = useState(false)
+  const [revealOpen, setRevealOpen] = useState(false)
+  const [coveredPhase, setCoveredPhase] = useState<string | null>(null)
+
+  const showNewEvidence = useCallback((evidence: NonNullable<typeof newEvidence>) => { buzz([40, 60, 40]); setNewEvidence(evidence) }, [])
+
+  // Unsent choices survive background refetches; the server snapshot only seeds untouched fields.
+  const finalVoteDirty = useRef(false)
+  const finalScoringDirty = useRef(false)
 
   const returnToJoin = useCallback(() => {
     setState(null)
@@ -112,6 +126,14 @@ export default function PlayerShellPage() {
     setFeedbackError(null)
     setFeedbackOpen(false)
     setPlayerAvatars([])
+    setRolePartner(null)
+    setNewEvidence(null)
+    setRoleSeen(false)
+    setRoleOpen(false)
+    setCoveredPhase(null)
+    setRevealOpen(false)
+    finalVoteDirty.current = false
+    finalScoringDirty.current = false
     navigate(`/play/${gameCode}`, { replace: true })
   }, [gameCode, navigate])
 
@@ -148,6 +170,7 @@ export default function PlayerShellPage() {
     })
   }, [gameCode])
 
+  const narrativePhase = state?.narrative_phase
   useEffect(() => {
     if (state?.narrative_phase !== 'lobby') return
     refetchRoleOffer()
@@ -155,9 +178,9 @@ export default function PlayerShellPage() {
     return () => window.clearInterval(poll)
   }, [refetchRoleOffer, state?.narrative_phase])
   useEffect(() => {
-    if (!gameCode || state?.narrative_phase === 'lobby') return
+    if (!gameCode || !narrativePhase || narrativePhase === 'lobby') return
     void getMyRolePartner(gameCode).then((result) => { if (result.ok) setRolePartner(result.value) })
-  }, [gameCode, state?.narrative_phase])
+  }, [gameCode, narrativePhase])
 
   async function handleRoleOfferDecision(decision: 'ACCEPT' | 'DECLINE') {
     if (!gameCode || !roleOffer || roleOfferPending) return
@@ -170,32 +193,35 @@ export default function PlayerShellPage() {
 
   const refetchFinalVote = useCallback(() => {
     if (!gameCode || state?.narrative_phase !== 'final_vote') return
-    setFinalVoteLoading(true)
-    setFinalVoteError(null)
+    if (!finalVoteDirty.current) setFinalVoteError(null)
     void Promise.all([loadMyFinalVoteCandidates(gameCode), loadMyFinalVote(gameCode)]).then(([candidatesResult, voteResult]) => {
       if (!candidatesResult.ok) { setFinalVoteError(candidatesResult.error.userMessage); setFinalVoteLoading(false); return }
       if (!voteResult.ok) { setFinalVoteError(voteResult.error.userMessage); setFinalVoteLoading(false); return }
       setFinalVoteCandidates(candidatesResult.value)
       setFinalVote(voteResult.value)
-      setSelectedFinalVoteTarget(voteResult.value?.target_player_id ?? null)
-      setSelectedFinalVoteConfidence(voteResult.value?.confidence ?? null)
+      if (!finalVoteDirty.current) {
+        setSelectedFinalVoteTarget(voteResult.value?.target_player_id ?? null)
+        setSelectedFinalVoteConfidence(voteResult.value?.confidence ?? null)
+      }
       setFinalVoteLoading(false)
     })
   }, [gameCode, state?.narrative_phase])
 
   const refetchFinalScoring = useCallback(() => {
     if (!gameCode || state?.narrative_phase !== 'final_vote') return
-    setFinalScoringLoading(true)
-    setFinalScoringError(null)
+    if (!finalScoringDirty.current) setFinalScoringError(null)
     void Promise.all([loadMyFinalScoringOptions(gameCode), loadMyFinalScoringAnswer(gameCode)]).then(([optionsResult, answerResult]) => {
       if (!optionsResult.ok) { setFinalScoringError(optionsResult.error.userMessage); setFinalScoringLoading(false); return }
       if (!answerResult.ok) { setFinalScoringError(answerResult.error.userMessage); setFinalScoringLoading(false); return }
       setFinalScoringOptions(optionsResult.value)
       setFinalScoringAnswer(answerResult.value)
-      setSelectedScoringLiarId(answerResult.value?.votedLiarPlayerId ?? null)
-      setSelectedScoringCentralLieId(answerResult.value?.centralLieId ?? null)
-      setSelectedScoringEvidenceIds([...(answerResult.value?.evidenceIds ?? [])])
-      setSelectedScoringConfidence(answerResult.value?.confidence ?? null)
+      if (answerResult.value) finalScoringDirty.current = false
+      if (!finalScoringDirty.current) {
+        setSelectedScoringLiarId(answerResult.value?.votedLiarPlayerId ?? null)
+        setSelectedScoringCentralLieId(answerResult.value?.centralLieId ?? null)
+        setSelectedScoringEvidenceIds([...(answerResult.value?.evidenceIds ?? [])])
+        setSelectedScoringConfidence(answerResult.value?.confidence ?? null)
+      }
       setFinalScoringLoading(false)
     })
   }, [gameCode, state?.narrative_phase])
@@ -208,18 +234,19 @@ export default function PlayerShellPage() {
       else setRevealError(result.error.userMessage)
       if (aggregateResult.ok) setRevealAggregates(aggregateResult.value)
       if (keyEvidenceResult.ok) setRevealKeyEvidence(keyEvidenceResult.value)
-      void loadMyTableScoringResults(gameCode).then((scoringResult) => { if (scoringResult.ok) setTableScoringResults(scoringResult.value) }).catch(() => undefined)
+      void loadMyTableScoringResults(gameCode).then((scoringResult) => { if (scoringResult.ok) setTableScoringResults(scoringResult.value.filter((row) => row.score !== null)) }).catch(() => undefined)
     })
   }, [gameCode, state?.lifecycle, state?.narrative_phase])
 
+  const hasState = state !== null
   const refetchTableTheory = useCallback(() => {
-    if (!gameCode) return
+    if (!gameCode || !hasState) return
     void Promise.all([loadMyTableTheory(gameCode), loadMyTableTheoryCandidates(gameCode)]).then(([theory, candidates]) => {
       if (theory.ok) setTableTheoryEntries(theory.value)
       if (candidates.ok) setTableTheoryCandidates(candidates.value)
       if (!theory.ok) setTableTheoryError(theory.error.userMessage)
     })
-  }, [gameCode])
+  }, [gameCode, hasState])
 
   const refetchFeedback = useCallback(() => {
     if (!gameCode || (state?.narrative_phase !== 'reveal' && state?.lifecycle !== 'completed')) return
@@ -238,7 +265,7 @@ export default function PlayerShellPage() {
     setTableTheoryError(null)
     const result = await submitMyTableTheory(gameCode, { checkpoint: tableTheoryCheckpoint, suspectedPlayerId: tableTheoryPlayer, confidence: tableTheoryConfidence, reason: tableTheoryReason })
     if (result.ok) {
-      setTableTheoryEntries((current) => [...current, result.value])
+      setTableTheoryEntries((current) => [...current.filter((entry) => entry.id !== result.value.id), { ...result.value, tableNumber: state?.table_number ?? 0, suspectedPlayerName: tableTheoryCandidates.find((candidate) => candidate.playerId === result.value.suspectedPlayerId)?.displayName ?? '' }])
       setTableTheoryReason('')
     } else setTableTheoryError(result.error.userMessage)
     setTableTheorySubmitting(false)
@@ -270,20 +297,27 @@ export default function PlayerShellPage() {
     setFinalVoteError(null)
     const result = await submitMyFinalVote(gameCode, selectedFinalVoteTarget, selectedFinalVoteConfidence)
     if (result.ok) {
+      finalVoteDirty.current = false
       setFinalVote(result.value)
       setSelectedFinalVoteConfidence(result.value.confidence)
+      buzz(80)
     }
     else setFinalVoteError(result.error.userMessage)
     setFinalVoteSubmitting(false)
   }
 
+  // The reconstruction starts from the name just voted; the Player can still change it.
+  const votedLiarId = finalScoringOptions?.liarChoices.some((choice) => choice.id === finalVote?.target_player_id) ? finalVote!.target_player_id : null
+  const scoringLiarId = selectedScoringLiarId ?? (finalScoringAnswer ? null : votedLiarId)
+
   async function handleFinalScoringSubmit() {
-    if (!gameCode || !selectedScoringLiarId || !selectedScoringCentralLieId || !selectedScoringConfidence || finalScoringSubmitting || finalScoringAnswer) return
+    if (!gameCode || !scoringLiarId || !selectedScoringCentralLieId || !selectedScoringConfidence || finalScoringSubmitting || finalScoringAnswer) return
     setFinalScoringSubmitting(true)
     setFinalScoringError(null)
-    const result = await submitMyFinalScoringAnswer(gameCode, selectedScoringLiarId, selectedScoringCentralLieId, selectedScoringEvidenceIds, selectedScoringConfidence)
+    const result = await submitMyFinalScoringAnswer(gameCode, scoringLiarId, selectedScoringCentralLieId, selectedScoringEvidenceIds, selectedScoringConfidence)
     if (!result.ok) setFinalScoringError(result.error.userMessage)
     else {
+      finalScoringDirty.current = false
       const answer = await loadMyFinalScoringAnswer(gameCode)
       if (answer.ok) setFinalScoringAnswer(answer.value)
     }
@@ -338,21 +372,23 @@ export default function PlayerShellPage() {
     }
   }, [refetch])
 
+  // One channel per game: the latest refetch is read through a ref instead of resubscribing.
+  const refetchRef = useRef(refetch)
+  useLayoutEffect(() => { refetchRef.current = refetch }, [refetch])
+  const gameId = state?.game_id
   useLayoutEffect(() => {
-    if (!state?.game_id) return undefined
-    return subscribeToPlayerGameState(state.game_id, refetch)
-  }, [refetch, state?.game_id])
+    if (!gameId) return undefined
+    return subscribeToPlayerGameState(gameId, () => refetchRef.current())
+  }, [gameId])
 
   // The final-vote snapshot is an external authoritative source; sync it when the phase enters/re-enters final_vote.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { refetchFinalVote() }, [refetchFinalVote])
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { refetchFinalScoring() }, [refetchFinalScoring])
   // Reveal is a server projection and becomes available only after the final phase boundary.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { refetchReveal() }, [refetchReveal])
   // Table Theory is a session checkpoint, not a separate final-theory screen.
-  useEffect(() => { refetchTableTheory(); refetchFeedback() }, [refetchFeedback, refetchTableTheory])
+  useEffect(() => { refetchTableTheory(); refetchFeedback() }, [narrativePhase, refetchFeedback, refetchTableTheory])
 
   const avatarPathFor = useCallback((playerId: string) => playerAvatars.find((avatar) => avatar.playerId === playerId)?.avatarPath ?? null, [playerAvatars])
   const currentPlayerAvatarPath = state ? playerAvatars.find((avatar) => avatar.displayName === state.nickname)?.avatarPath ?? null : null
@@ -367,25 +403,31 @@ export default function PlayerShellPage() {
     : state?.narrative_phase === 'final_vote' ? 'Voto finale'
     : state?.narrative_phase === 'reveal' ? 'Rivelazione'
     : state?.narrative_phase === 'lobby' ? 'In attesa della Regia' : 'Il tuo ruolo'
+  const phase = state?.narrative_phase ?? 'lobby'
+  const act = getGameAct(phase)
   const phasePresentation = {
     lobby: { mood: 'phase-lobby' }, role_reveal: { mood: 'phase-role' }, briefing: { mood: 'phase-discovery' }, discovery: { mood: 'phase-discovery' }, comparison: { mood: 'phase-comparison' }, pressure: { mood: 'phase-pressure' }, deliberation: { mood: 'phase-deliberation' }, final_vote: { mood: 'phase-vote' }, reveal: { mood: 'phase-reveal' },
   } as const
   const phasePresentationValue = phasePresentation[state?.narrative_phase as keyof typeof phasePresentation] ?? phasePresentation.lobby
 
+  const theoryPanel = theoryAvailable && tableTheoryCheckpoint && !newEvidence ? <PlayerTableTheoryPanel checkpoint={tableTheoryCheckpoint} entries={tableTheoryEntries} candidates={tableTheoryCandidatesWithAvatars} selectedPlayerId={tableTheoryPlayer} confidence={tableTheoryConfidence} reason={tableTheoryReason} submitting={tableTheorySubmitting} error={tableTheoryError} onPlayer={setTableTheoryPlayer} onConfidence={setTableTheoryConfidence} onReason={setTableTheoryReason} onSubmit={() => void handleTableTheorySubmit()} /> : null
+
   function renderContent() {
     if (!state) return null
-    if (newEvidence) return <section className="player-evidence-moment" aria-labelledby="new-evidence-title"><p className="player-overline">{newEvidence.presentationKind === 'PROMPT' ? 'Confronto · Spunto' : newEvidence.presentationKind === 'DOUBT' ? 'Nuovo dubbio' : 'Scoperta · Nuovo indizio'}</p><h2 id="new-evidence-title" className="mt-3 text-3xl font-semibold text-primary">{newEvidence.presentationKind === 'PROMPT' ? 'Parlatene insieme.' : 'Leggete attentamente.'}</h2><article className="player-evidence-card player-evidence-card-current"><div className="player-evidence-card-heading"><LineIcon type="evidence" weight="duotone" /><span>{newEvidence.presentationKind === 'PROMPT' ? 'Spunto di confronto' : newEvidence.presentationKind === 'DOUBT' ? 'Dubbio' : 'Indizio'}</span></div><p className="player-evidence-text">{newEvidence.text}</p><small>Parlatene con il vostro tavolo.</small></article></section>
-    if (theoryAvailable && tableTheoryCheckpoint) return <PlayerTableTheoryPanel checkpoint={tableTheoryCheckpoint} entries={tableTheoryEntries} candidates={tableTheoryCandidatesWithAvatars} selectedPlayerId={tableTheoryPlayer} confidence={tableTheoryConfidence} reason={tableTheoryReason} submitting={tableTheorySubmitting} error={tableTheoryError} onPlayer={setTableTheoryPlayer} onConfidence={setTableTheoryConfidence} onReason={setTableTheoryReason} onSubmit={() => void handleTableTheorySubmit()} />
-    if (state.narrative_phase === 'final_vote') return <><PlayerFinalVotePanel candidates={finalVoteCandidatesWithAvatars} selectedTargetId={selectedFinalVoteTarget} confidence={selectedFinalVoteConfidence} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError} onSelect={setSelectedFinalVoteTarget} onConfidence={setSelectedFinalVoteConfidence} onSubmit={() => void handleFinalVoteSubmit()} /><PlayerFinalScoringPanel options={finalScoringOptions} answer={finalScoringAnswer} selectedLiarId={selectedScoringLiarId} selectedCentralLieId={selectedScoringCentralLieId} selectedEvidenceIds={selectedScoringEvidenceIds} confidence={selectedScoringConfidence} loading={finalScoringLoading} submitting={finalScoringSubmitting} error={finalScoringError} onLiar={setSelectedScoringLiarId} onCentralLie={setSelectedScoringCentralLieId} onEvidence={(id) => setSelectedScoringEvidenceIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length < 2 ? [...current, id] : current)} onConfidence={setSelectedScoringConfidence} onSubmit={() => void handleFinalScoringSubmit()} /></>
-    if (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') return feedbackOpen ? <PlayerFeedbackPanel key={feedback?.updatedAt ?? 'new'} existing={feedback} submitting={feedbackSubmitting} error={feedbackError} onSubmit={(input) => void handleFeedbackSubmit(input)} /> : reveal ? <><PlayerRevealPanel reveal={reveal} aggregates={revealAggregates} keyEvidence={revealKeyEvidence} liarAvatarPath={avatarPathFor(reveal.liar_player_id)} />{tableScoringResults.length > 0 && <section className="player-final-scoring" aria-labelledby="leaderboard-title"><p className="player-overline">Classifica finale</p><h2 id="leaderboard-title" className="mt-3 text-3xl font-semibold text-primary">Il tavolo vincitore</h2>{tableScoringResults.map((result) => <p key={result.tableNumber} className="mt-3 text-text">Tavolo {result.tableNumber}: <strong>{result.score ?? '—'} punti</strong> · posizione {result.rank ?? '—'}{result.rank === 1 ? ' · vincitore' : ''}</p>)}</section>}</> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><p className="player-overline">Rivelazione</p><h2 id="waiting-title" className="text-3xl font-semibold text-primary">La rivelazione è in preparazione</h2><p className="mt-4 leading-7 text-text">{revealError ?? 'Attendi il risultato autorevole della partita.'}</p></section>
-    if (state.narrative_phase === 'deliberation') return <section className="player-waiting-moment" aria-labelledby="waiting-title"><span className="player-passive-pulse" aria-hidden="true"><LineIcon type="conversation" weight="duotone" size={32} /></span><p className="player-overline">Momento del tavolo</p><h2 id="waiting-title" className="text-3xl font-semibold text-primary">Adesso guardatevi negli occhi.</h2><span className="sr-only">Segui la Regia</span><p className="mt-4 leading-7 text-text">Confrontate ciò che sapete. La Regia vi avviserà quando cambia qualcosa.</p></section>
-    if (state.narrative_phase === 'briefing') return <section className="player-primary-moment" aria-labelledby="briefing-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="briefing-title" className="mt-3 text-3xl font-semibold text-primary">{state.briefing_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.briefing_body}</p></section>
-    if (state.narrative_phase === 'discovery') return <section className="player-primary-moment" aria-labelledby="discovery-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="discovery-title" className="mt-3 text-3xl font-semibold text-primary">{state.discovery_title}</h2><p className="mt-4 whitespace-pre-wrap leading-7 text-text">{state.discovery_body}</p><PlayerTableFragment state={state} /></section>
-    if (state.narrative_phase === 'comparison') return <section aria-labelledby="comparison-title"><p className="text-sm uppercase tracking-[0.16em] text-muted">{state.scenario_title}</p><h2 id="comparison-title" className="mt-3 text-3xl font-semibold text-primary">{state.comparison_title}</h2><p className="mt-6 whitespace-pre-wrap leading-7 text-text">{state.comparison_body}</p><section className="mt-8 border-t border-border pt-5" aria-labelledby="comparison-route-title"><p className="player-overline">Tavolo obiettivo</p><h3 id="comparison-route-title" className="mt-2 text-2xl font-semibold text-primary">Tavolo {state.comparison_target_table_number}</h3><p className="mt-3 text-text">{state.comparison_instruction}</p></section><PlayerTableFragment state={state} /></section>
+    if (newEvidence) return <section className="player-evidence-moment" aria-labelledby="new-evidence-title"><h2 id="new-evidence-title">{newEvidence.presentationKind === 'PROMPT' ? 'Parlatene insieme.' : 'Leggete attentamente.'}</h2><article className="player-evidence-card player-evidence-card-current"><div className="player-evidence-card-heading"><LineIcon type="evidence" weight="duotone" /><span>{newEvidence.presentationKind === 'PROMPT' ? 'Spunto di confronto' : newEvidence.presentationKind === 'DOUBT' ? 'Dubbio' : 'Indizio'}</span></div><p className="player-evidence-text">{newEvidence.text}</p><small>Parlatene con il vostro tavolo.</small></article></section>
+    if (state.narrative_phase === 'final_vote') return <><PlayerFinalVotePanel candidates={finalVoteCandidatesWithAvatars} selectedTargetId={selectedFinalVoteTarget} confidence={selectedFinalVoteConfidence} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError} onSelect={(id) => { finalVoteDirty.current = true; setSelectedFinalVoteTarget(id) }} onConfidence={(value) => { finalVoteDirty.current = true; setSelectedFinalVoteConfidence(value) }} onSubmit={() => void handleFinalVoteSubmit()} />{finalVote && <PlayerFinalScoringPanel options={finalScoringOptions} answer={finalScoringAnswer} selectedLiarId={scoringLiarId} selectedCentralLieId={selectedScoringCentralLieId} selectedEvidenceIds={selectedScoringEvidenceIds} confidence={selectedScoringConfidence} loading={finalScoringLoading} submitting={finalScoringSubmitting} error={finalScoringError} onLiar={(id) => { finalScoringDirty.current = true; setSelectedScoringLiarId(id) }} onCentralLie={(id) => { finalScoringDirty.current = true; setSelectedScoringCentralLieId(id) }} onEvidence={(id) => { finalScoringDirty.current = true; setSelectedScoringEvidenceIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length < 2 ? [...current, id] : current) }} onConfidence={(value) => { finalScoringDirty.current = true; setSelectedScoringConfidence(value) }} onSubmit={() => void handleFinalScoringSubmit()} />}</>
+    if (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') {
+      const tiedWinners = tableScoringResults.filter((result) => result.rank === 1).length > 1
+      return feedbackOpen ? <PlayerFeedbackPanel key={feedback?.updatedAt ?? 'new'} existing={feedback} submitting={feedbackSubmitting} error={feedbackError} onSubmit={(input) => void handleFeedbackSubmit(input)} /> : reveal ? <RevealGate open={revealOpen} onOpen={() => setRevealOpen(true)}><PlayerRevealPanel reveal={reveal} aggregates={revealAggregates} keyEvidence={revealKeyEvidence} liarAvatarPath={avatarPathFor(reveal.liar_player_id)} />{tableScoringResults.length > 0 && <section className="player-leaderboard" aria-labelledby="leaderboard-title"><div className="player-leaderboard-heading"><div><h2 id="leaderboard-title" className="player-leaderboard-title mt-3 text-3xl font-semibold text-primary">{tiedWinners ? 'Tavoli vincitori' : 'Il tavolo vincitore'}</h2><p className="player-leaderboard-summary">{tiedWinners ? 'Parità: i tavoli condividono la stessa posizione.' : 'Ha ricostruito la verità meglio di tutti.'}</p></div></div><ol className="player-leaderboard-list">{tableScoringResults.map((result) => <li key={result.tableNumber} className={result.rank === 1 ? 'is-winner' : ''}><span className="player-leaderboard-table">Tavolo {result.tableNumber}</span><strong>{result.score ?? '—'} punti</strong><span className="player-leaderboard-rank">Posizione {result.rank ?? '—'}{tableScoringResults.filter((other) => other.rank !== null && other.rank === result.rank).length > 1 ? ', Parità' : result.rank === 1 ? ', Vincitore' : ''}</span></li>)}</ol></section>}</RevealGate> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><h2 id="waiting-title">La rivelazione è in preparazione</h2><p className="player-copy">{revealError ?? 'Attendi il risultato ufficiale della partita.'}</p></section>
+    }
+    if (state.narrative_phase === 'deliberation') return <section className="player-waiting-moment" aria-labelledby="waiting-title"><h2 id="waiting-title">Adesso guardatevi negli occhi.</h2><span className="sr-only">Segui la Regia</span><p className="player-copy">Confrontate ciò che sapete. La Regia vi avviserà quando cambia qualcosa.</p></section>
+    if (state.narrative_phase === 'briefing') return <section className="player-primary-moment" aria-labelledby="briefing-title"><h2 id="briefing-title">{state.briefing_title}</h2><p className="player-copy">{state.briefing_body}</p></section>
+    if (state.narrative_phase === 'discovery') return <section className="player-primary-moment" aria-labelledby="discovery-title"><h2 id="discovery-title">{state.discovery_title}</h2><p className="player-copy">{state.discovery_body}</p><PlayerTableFragment state={state} /></section>
+    if (state.narrative_phase === 'comparison') return <section className="player-primary-moment" aria-labelledby="comparison-title"><h2 id="comparison-title">{state.comparison_title}</h2><p className="player-copy">{state.comparison_body}</p><section className="player-pressure-route" aria-labelledby="comparison-route-title"><p className="player-overline">Tavolo obiettivo</p><h3 id="comparison-route-title">Tavolo {state.comparison_target_table_number}</h3><p className="mt-3 text-text">{state.comparison_instruction}</p></section><PlayerTableFragment state={state} /></section>
     if (state.narrative_phase === 'pressure') return <section className="player-pressure-screen" aria-labelledby="pressure-title">
       <article className="player-narrative-card">
-        <span className="player-narrative-mark" aria-hidden="true" />
-        <p className="player-narrative-scenario">{state.scenario_title}</p>
+        
+        
         <h2 id="pressure-title">{state.pressure_title}</h2>
         <p className="player-narrative-copy whitespace-pre-wrap">{state.pressure_body}</p>
       </article>
@@ -396,23 +438,41 @@ export default function PlayerShellPage() {
         <p className="player-pressure-route-copy whitespace-pre-wrap">{state.pressure_instruction}</p>
       </section>
     </section>
-    if (state.narrative_phase === 'lobby' || !state.role) return roleOffer ? <PlayerRoleOfferDialog offer={roleOffer} serverOffsetMs={roleOfferOffset} pending={roleOfferPending} error={roleOfferError} onDecision={(decision) => void handleRoleOfferDecision(decision)} /> : <section className="player-lobby-moment" aria-labelledby="lobby-title"><p className="player-overline">La serata comincia qui</p><h2 id="lobby-title" className="mt-3 text-3xl font-semibold">Sei dentro.</h2><p className="mt-4 text-muted">In attesa dell’inizio.</p></section>
-    return <section className="role-reveal-panel" aria-labelledby="role-reveal-title"><p className="player-overline">Il tuo ruolo è…</p><div className="role-reveal-emblem" aria-hidden="true"><LineIcon type="role" weight="duotone" size={38} /></div><h2 id="role-reveal-title" className="role-reveal-name mt-3 text-4xl font-semibold text-primary">{state.role === 'liar' ? 'Bugiardo' : state.role === 'accomplice' ? 'Complice' : 'Investigatore'}</h2>{rolePartner && <p className="mt-4">Il tuo partner è <strong>{rolePartner}</strong>.</p>}{state.role_acknowledged ? <p className="mt-6 text-success">Ruolo confermato. Attendi la Regia.</p> : <><button className="action mt-6" type="button" disabled={ackPending} onClick={() => void handleAcknowledge()}>{ackPending ? 'Conferma in corso…' : 'Ho capito il mio ruolo'}</button>{ackError && <p role="alert" className="mt-3 text-danger">{ackError}</p>}</>}</section>
+    if (state.narrative_phase === 'lobby' || !state.role) return roleOffer ? <PlayerRoleOfferDialog offer={roleOffer} serverOffsetMs={roleOfferOffset} pending={roleOfferPending} error={roleOfferError} onDecision={(decision) => void handleRoleOfferDecision(decision)} /> : <section className="player-lobby-moment" aria-labelledby="lobby-title"><Doorway /><h2 id="lobby-title">Sei dentro.</h2><p>In attesa dell’inizio.</p><ol className="player-rules"><li>Leggi quello che appare qui.</li><li>Chiudi il telefono.</li><li>Parla con chi hai davanti.</li></ol></section>
+    return <section className="role-reveal-panel" aria-label="Il tuo ruolo privato"><PlayerRoleCard role={state.role} partner={rolePartner} onSeen={() => setRoleSeen(true)} />{state.role_acknowledged ? <p className="text-success" role="status">Ruolo confermato. Attendi la Regia.</p> : <><button className="action" type="button" disabled={ackPending || !roleSeen} onClick={() => void handleAcknowledge()}>{ackPending ? 'Conferma in corso…' : 'Ho capito il mio ruolo'}</button>{!roleSeen && <p className="player-hint">Prima guarda la carta.</p>}{ackError && <p role="alert" className="text-danger">{ackError}</p>}</>}</section>
   }
 
   const mission = missions[0]
-  const showEvidenceHistory = !feedbackOpen && !['final_vote', 'reveal'].includes(state?.narrative_phase ?? '') && state?.lifecycle !== 'completed'
-  const missionPanel = !newEvidence && !theoryAvailable && state && state.narrative_phase !== 'final_vote' && state.narrative_phase !== 'reveal' && state.lifecycle !== 'completed' && mission
+  const showEvidenceHistory = !feedbackOpen && !['lobby', 'role_reveal', 'final_vote', 'reveal'].includes(state?.narrative_phase ?? '') && state?.lifecycle !== 'completed'
+  const missionPanel = !newEvidence && state && state.narrative_phase !== 'final_vote' && state.narrative_phase !== 'reveal' && state.lifecycle !== 'completed' && mission
     ? <section className="player-mission" aria-labelledby="mission-title">
         <p className="player-overline">{mission ? getSimplifiedMissionLabel(mission.type) : 'Prossimo input'}</p>
-        <div><h2 id="mission-title" className="text-2xl font-semibold text-primary">{getPlayerMissionInstruction(mission)}</h2>{mission.target && <p className="mt-3 text-muted">Obiettivo: {mission.target.displayName}</p>}{mission.acknowledgedAt ? <p className="mt-4 text-sm text-success">Input ricevuto</p> : <button className="action mt-4" type="button" disabled={missionAckPending} onClick={() => void handleMissionAcknowledge(mission)}>{missionAckPending ? 'Conferma in corso…' : 'HO CAPITO'}</button>}</div>
+        <div><h2 id="mission-title">{getPlayerMissionInstruction(mission)}</h2>{mission.target && <p className="mt-3 text-muted">Obiettivo: {mission.target.displayName}</p>}{mission.acknowledgedAt ? <p className="mt-4 text-sm text-success">Input ricevuto</p> : <button className="action mt-4" type="button" disabled={missionAckPending} onClick={() => void handleMissionAcknowledge(mission)}>{missionAckPending ? 'Conferma in corso…' : 'Ho capito'}</button>}</div>
         {missionError && <p className="mt-3 text-sm text-muted" role="status">Input non disponibile in questo momento.</p>}
       </section>
     : null
 
-  return <PageShell eyebrow="Player session" title={title}>
-    {state ? <PlayerAppShell phase={title} identity={state.nickname} avatarPath={currentPlayerAvatarPath} secondaryMeta={`Tavolo ${state.table_number} · Posto ${state.seat_number}`} phaseMood={phasePresentationValue.mood} progress={state.narrative_phase === 'reveal' ? 'Scopri' : state.narrative_phase === 'final_vote' ? 'Decidi' : 'Ascolta'} progressPercent={state.narrative_phase === 'reveal' || state.lifecycle === 'completed' ? 100 : state.narrative_phase === 'final_vote' ? 82 : 48} secondary={showEvidenceHistory ? <PlayerEvidencePanel gameId={state.game_id} gameCode={gameCode} hidden={Boolean(newEvidence)} onNewEvidence={setNewEvidence} /> : undefined} footer={newEvidence ? <button className="action player-primary-action" type="button" onClick={() => setNewEvidence(null)}>Ho letto</button> : (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') && !feedbackOpen && !feedback ? <button className="action player-primary-action" type="button" onClick={() => setFeedbackOpen(true)}>Lascia feedback</button> : undefined} className={`player-session player-shell ${state.narrative_phase === 'lobby' || !state.role ? 'player-lobby' : ''}`}>
-      <div className="player-stage">{renderContent()}{missionPanel}</div>
-    </PlayerAppShell> : <div className="max-w-md"><p className="text-muted">{message}</p><Link className="action action-secondary form-action mt-6 w-fit" to={`/play/${gameCode}`}>Torna al join</Link></div>}
+  const inRoom = Boolean(state?.role && ['briefing', 'discovery', 'comparison', 'pressure', 'deliberation'].includes(phase) && state.lifecycle !== 'completed')
+  const finished = phase === 'reveal' || state?.lifecycle === 'completed'
+  const footer = newEvidence ? <button className="action player-primary-action" type="button" onClick={() => setNewEvidence(null)}>Ho letto</button>
+    : feedbackOpen ? <button className="action action-secondary player-primary-action" type="button" onClick={() => setFeedbackOpen(false)}>Torna alla verità</button>
+    : finished && revealOpen && !feedback && reveal ? <button className="action action-secondary player-primary-action" type="button" onClick={() => setFeedbackOpen(true)}>Lascia feedback</button>
+    : inRoom ? <div className="player-footer-row"><button className="action action-secondary" type="button" aria-expanded={roleOpen} onClick={() => setRoleOpen((value) => !value)}>Il mio ruolo</button><button className="action" type="button" onClick={() => { setRoleOpen(false); setCoveredPhase(phase) }}>Chiudi e parla</button></div>
+    : undefined
+
+  if (!state) return <PageShell title="Un momento">
+    <p className="text-muted" role="status">{message}</p><Link className="action action-secondary" to={`/play/${gameCode}`}>Torna al join</Link>
   </PageShell>
+
+  return <main className="player-page">
+    <h1 className="sr-only">La tua partita: {act.name}</h1>
+    <PlayerAppShell phase={title} identity={state.nickname} avatarPath={currentPlayerAvatarPath} secondaryMeta={`Tavolo ${state.table_number}, posto ${state.seat_number}`} phaseMood={phasePresentationValue.mood} progressPercent={state.lifecycle === 'completed' ? 100 : getGameActProgress(phase)} secondary={showEvidenceHistory ? <PlayerEvidencePanel gameId={state.game_id} gameCode={gameCode} hidden={Boolean(newEvidence)} onNewEvidence={showNewEvidence} /> : undefined} footer={footer} className={`player-session ${phase === 'lobby' || !state.role ? 'player-lobby' : ''}`}>
+      <div className="player-stage" key={phase}>
+        {state.lifecycle === 'paused' && <p className="player-paused" role="status">Pausa. La Regia riprenderà tra poco.</p>}
+        {roleOpen && inRoom && state.role ? <section aria-label="Il mio ruolo"><PlayerRoleCard role={state.role} partner={rolePartner} /></section> : <>{renderContent()}{missionPanel}{theoryPanel}</>}
+      </div>
+    </PlayerAppShell>
+    {coveredPhase === phase && inRoom && !newEvidence && <TalkCover table={state.table_number} onOpen={() => setCoveredPhase(null)} />}
+    <ActCurtain phase={phase} />
+  </main>
 }

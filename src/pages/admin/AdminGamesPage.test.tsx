@@ -36,7 +36,7 @@ describe('AdminGamesPage', () => {
     listStaffGames.mockResolvedValue({ ok: true, value: [] })
     renderPage()
     await screen.findByText('Nessuna partita disponibile.')
-    await userEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Esci' }))
     expect(signOutStaff).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('login route')).toBeInTheDocument()
   })

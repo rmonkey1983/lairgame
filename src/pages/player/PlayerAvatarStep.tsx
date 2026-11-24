@@ -53,9 +53,9 @@ export default function PlayerAvatarStep({ gameCode, join, onComplete, initialAv
   function skip() { onComplete(avatarPath) }
 
   return <section className="player-avatar-step" aria-labelledby="avatar-step-title">
-    <p className="player-overline">Profilo</p>
-    <h2 id="avatar-step-title" className="player-profile-question">COME VUOI FARTI RICONOSCERE?</h2>
-    <p className="player-avatar-copy">Una foto aiuta il tavolo a riconoscerti. È facoltativa.</p>
+    
+    <h2 id="avatar-step-title" className="player-profile-question">Come vuoi farti riconoscere?</h2>
+    <p className="player-avatar-copy">La foto aiuta il tavolo a riconoscerti, ma non è necessaria per giocare.</p>
     <div className="player-avatar-preview-wrap">
       <PlayerAvatar name={join.nickname} src={previewUrl} avatarPath={avatarPath} size="lg" />
     </div>
@@ -63,16 +63,16 @@ export default function PlayerAvatarStep({ gameCode, join, onComplete, initialAv
     {!previewUrl && !processing && <div className="player-avatar-actions">
       <button className="action" type="button" onClick={() => setCameraOpen(true)}><LineIcon type="camera" />Scatta una foto</button>
       <label className="action action-secondary" htmlFor="player-avatar-gallery"><LineIcon type="gallery" />Scegli dalla galleria</label>
-      <button className="player-avatar-skip" type="button" onClick={skip}>Salta per ora</button>
+      <button className="action action-secondary player-avatar-skip" type="button" onClick={skip}>Continua senza foto</button>
     </div>}
     <input ref={cameraRef} id="player-avatar-camera" className="sr-only" type="file" accept="image/*" capture="user" aria-label="Scatta una foto avatar" disabled={processing || uploading} onChange={(event) => { setCameraOpen(false); void handleFile(event.target.files?.[0]); event.target.value = '' }} />
-    <input ref={galleryRef} id="player-avatar-gallery" className="sr-only" type="file" accept="image/*" aria-label="Scegli dalla galleria" disabled={processing || uploading} onChange={(event) => { void handleFile(event.target.files?.[0]); event.target.value = '' }} />
+    <input ref={galleryRef} id="player-avatar-gallery" className="sr-only" type="file" accept="image/*" aria-label="Scegli dalla galleria" disabled={processing || uploading} onChange={(event) => { setCameraOpen(false); void handleFile(event.target.files?.[0]); event.target.value = '' }} />
     {previewUrl && <div className="player-avatar-actions">
       <button className="action" type="button" onClick={() => void handleUsePhoto()} disabled={uploading}>{uploading ? 'Caricamento…' : 'Usa questa foto'}</button>
       <button className="action action-secondary" type="button" onClick={() => { setPreparedFile(null); setPreviewUrl(null); setCameraOpen(true) }} disabled={uploading}>Cambia foto</button>
-      <button className="player-avatar-skip" type="button" onClick={skip} disabled={uploading}>Salta per ora</button>
+      <button className="action action-secondary player-avatar-skip" type="button" onClick={skip} disabled={uploading}>Continua senza foto</button>
     </div>}
     {error && <p className="player-avatar-error" role="alert">{error}</p>}
-    {cameraOpen && <PlayerCameraCapture fallbackInputRef={cameraRef} onUsePhoto={(file) => { setCameraOpen(false); void handleFile(file) }} onCancel={() => setCameraOpen(false)} />}
+    {cameraOpen && <PlayerCameraCapture fallbackInputRef={galleryRef} onUsePhoto={(file) => { setCameraOpen(false); void handleFile(file) }} onCancel={() => setCameraOpen(false)} />}
   </section>
 }
