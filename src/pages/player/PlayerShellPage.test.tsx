@@ -16,6 +16,7 @@ const loadFinalVote = vi.hoisted(() => vi.fn())
 const submitFinalVote = vi.hoisted(() => vi.fn())
 const loadTableTheory = vi.hoisted(() => vi.fn())
 const loadTableTheoryCandidates = vi.hoisted(() => vi.fn())
+const loadGamePulse = vi.hoisted(() => vi.fn())
 const loadTableTheoryOptions = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: true, value: { centralLieChoices: [], evidenceChoices: [] } })))
 const loadPlayerFeedback = vi.hoisted(() => vi.fn())
 const loadPlayerAvatars = vi.hoisted(() => vi.fn())
@@ -30,6 +31,7 @@ vi.mock('../../domain/player/player.missions', () => ({ loadMyActiveMissions: lo
 vi.mock('../../domain/player/player.final-vote', () => ({ loadMyFinalVoteCandidates: loadFinalVoteCandidates, loadMyFinalVote: loadFinalVote, submitMyFinalVote: submitFinalVote }))
 vi.mock('../../domain/player/player.reveal', () => ({ loadMyFinalReveal: loadReveal, loadMySimplifiedRevealAggregates: loadRevealAggregates, loadMySimplifiedRevealKeyEvidence: loadRevealKeyEvidence }))
 vi.mock('../../domain/player/player.table-theory', () => ({ loadMyTableTheory: loadTableTheory, loadMyTableTheoryCandidates: loadTableTheoryCandidates, loadMyTableTheoryOptions: loadTableTheoryOptions, submitMyTableTheory: vi.fn() }))
+vi.mock('../../domain/game/game.pulse', () => ({ loadMyGamePulse: loadGamePulse }))
 vi.mock('../../domain/player/player.feedback', () => ({ loadMyPlayerFeedback: loadPlayerFeedback, saveMyPlayerFeedback: vi.fn() }))
 vi.mock('../../domain/player/player.avatar', () => ({ loadMyPlayerAvatars: loadPlayerAvatars, getPlayerAvatarSignedUrl }))
 
@@ -59,6 +61,8 @@ beforeEach(() => {
   loadTableTheory.mockResolvedValue({ ok: true, value: [] })
   loadTableTheoryCandidates.mockReset()
   loadTableTheoryCandidates.mockResolvedValue({ ok: true, value: [] })
+  loadGamePulse.mockReset()
+  loadGamePulse.mockResolvedValue({ ok: true, value: { phase: 'lobby', phaseChangedAtMs: Date.now() - 60_000, serverOffsetMs: 0, arrivedCount: 23, roomPulse: 0.7, tableNumber: 3, tablePulse: 0.4 } })
   loadPlayerFeedback.mockReset()
   loadPlayerFeedback.mockResolvedValue({ ok: true, value: null })
   loadPlayerAvatars.mockReset()
@@ -74,7 +78,7 @@ describe('PlayerShellPage', () => {
   it('renders current player state only', async () => {
     getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Player', table_number: 3, seat_number: 1, role: null } })
     renderShell()
-    expect(await screen.findByText('Sei dentro.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Sei dentro/)).toBeInTheDocument()
     expect(document.querySelector('.player-app-shell')).toHaveClass('player-lobby')
     expect(screen.getByText('Player')).toBeInTheDocument()
     expect(screen.getByText('Tavolo 3, posto 1')).toBeInTheDocument()
@@ -306,7 +310,7 @@ describe('PlayerShellPage', () => {
     getState.mockResolvedValue({ ok: false, error: { code: 'PLAYER_NOT_JOINED', userMessage: 'La tua presenza nella partita non è più attiva.' } })
     renderShell()
     expect(await screen.findByText('join route')).toBeInTheDocument()
-    expect(screen.queryByText('Sei dentro.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Sei dentro/)).not.toBeInTheDocument()
   })
 
   it('ejects a Player after focus restores a missed reset', async () => {
@@ -314,10 +318,10 @@ describe('PlayerShellPage', () => {
       .mockResolvedValueOnce({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Player', table_number: 2, seat_number: 1, role: null } })
       .mockResolvedValueOnce({ ok: false, error: { code: 'PLAYER_NOT_JOINED', userMessage: 'La tua presenza nella partita non è più attiva.' } })
     renderShell()
-    expect(await screen.findByText('Sei dentro.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Sei dentro/)).toBeInTheDocument()
     fireEvent(window, new Event('focus'))
     expect(await screen.findByText('join route')).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByText('Sei dentro.')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/^Sei dentro/)).not.toBeInTheDocument())
   })
 
   it('ejects a Player after visibility is restored', async () => {
@@ -325,21 +329,21 @@ describe('PlayerShellPage', () => {
       .mockResolvedValueOnce({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Player', table_number: 2, seat_number: 1, role: null } })
       .mockResolvedValueOnce({ ok: false, error: { code: 'PLAYER_NOT_JOINED', userMessage: 'La tua presenza nella partita non è più attiva.' } })
     renderShell()
-    expect(await screen.findByText('Sei dentro.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Sei dentro/)).toBeInTheDocument()
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
     fireEvent(document, new Event('visibilitychange'))
     expect(await screen.findByText('join route')).toBeInTheDocument()
-    expect(screen.queryByText('Sei dentro.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Sei dentro/)).not.toBeInTheDocument()
   })
 
   it('keeps a joined Player in session on focus when membership remains', async () => {
     const snapshot = { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Player', table_number: 2, seat_number: 1, role: null }
     getState.mockResolvedValue(snapshot ? { ok: true, value: snapshot } : undefined)
     renderShell()
-    expect(await screen.findByText('Sei dentro.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Sei dentro/)).toBeInTheDocument()
     fireEvent(window, new Event('focus'))
     await waitFor(() => expect(getState).toHaveBeenCalledTimes(2))
-    expect(screen.getByText('Sei dentro.')).toBeInTheDocument()
+    expect(screen.getByText(/^Sei dentro/)).toBeInTheDocument()
   })
 
   it('keeps an unsent vote choice when a background refetch arrives', async () => {
@@ -394,5 +398,23 @@ describe('PlayerShellPage', () => {
     renderShell()
     await screen.findByRole('button', { name: /Geni/ })
     expect(screen.queryByRole('heading', { name: /Ricostruisci/ })).not.toBeInTheDocument()
+  })
+  it('greets the Player with table, seat and the arrivals counter', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'lobby', nickname: 'Giulia', table_number: 3, seat_number: 2, role: null } })
+    renderShell()
+    expect(await screen.findByRole('heading', { name: 'Sei dentro, Giulia.' })).toBeInTheDocument()
+    expect(await screen.findByText('23')).toBeInTheDocument()
+    expect(screen.getByText('a tavola')).toBeInTheDocument()
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+  })
+
+  it('shows the act, its clock and the two pulses during an act', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'comparison', nickname: 'Player', table_number: 3, seat_number: 1, role: 'investigator', role_acknowledged: true, comparison_title: 'Confronto', comparison_body: 'Andate al tavolo 1.' } })
+    loadGamePulse.mockResolvedValue({ ok: true, value: { phase: 'comparison', phaseChangedAtMs: Date.now() - 60_000, serverOffsetMs: 0, arrivedCount: 23, roomPulse: 0.7, tableNumber: 3, tablePulse: 0.4 } })
+    renderShell()
+    expect(await screen.findByText('Atto IV · Il confronto')).toBeInTheDocument()
+    expect(await screen.findByRole('timer')).toHaveTextContent('al prossimo atto')
+    expect(screen.getByRole('meter', { name: 'Temperatura della sala' })).toHaveAttribute('aria-valuenow', '70')
+    expect(screen.getByRole('meter', { name: 'Il tuo tavolo' })).toHaveAttribute('aria-valuenow', '40')
   })
 })

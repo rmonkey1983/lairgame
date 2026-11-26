@@ -669,3 +669,14 @@ dd { margin: 0; font-weight: 700; text-align: right; }
 .show-countdown span { white-space: nowrap; }
 .show-countdown-xl span { font-size: clamp(.9rem, 1.2vw, 1.4rem); }
 .stage .stage-act h1 { font-size: clamp(2rem, min(4.2vw, 9svh), 5.5rem); }
+
+/* show: phone moments (arrival, act). Passive information only. */
+.player-page { background: radial-gradient(120% 50% at 50% -10%, var(--mood, #2a070c) 0, transparent 70%), var(--show-black); }
+.player-act-hud { display: grid; gap: .55rem; margin-bottom: 1.2rem; }
+.player-voice { margin: .2rem 0 0; padding-left: .7rem; border-left: 2px solid var(--show-red); color: #d6d6e0; font-size: 1rem; line-height: 1.45; }
+.player-arrivals { display: flex; align-items: baseline; gap: .45rem; margin: .4rem 0 0; }
+.player-arrivals strong { font-size: 2.8rem; font-weight: 800; line-height: 1; color: var(--show-red); text-shadow: 0 0 18px rgba(255, 43, 71, .7); font-variant-numeric: tabular-nums; }
+.player-arrivals span { color: var(--show-muted); }
+.player-waiting-status { color: var(--show-muted); font-size: .9rem; }
+.player-pulse { display: grid; gap: .7rem; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--show-line); }
+.player-lobby-moment .show-nose { max-width: 260px; margin: .2rem 0; }

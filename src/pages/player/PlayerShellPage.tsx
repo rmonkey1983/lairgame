@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PageShell } from '../../components/common/PageShell'
 import { getMyPlayerState, isPlayerNotJoined, type PlayerGameState } from '../../domain/player/player.state'
@@ -25,6 +25,24 @@ import PlayerRoleCard from './PlayerRoleCard'
 import { ActCurtain, Doorway, RevealGate, TalkCover } from './PlayerMoments'
 import { getGameAct, getGameActProgress } from '../../domain/game/game.acts'
 import { buzz } from '../../lib/haptics'
+import { ActHeader } from '../../components/show/ActHeader'
+import { Countdown } from '../../components/show/Countdown'
+import { NoseLine } from '../../components/show/NoseLine'
+import { PulseBar } from '../../components/show/PulseBar'
+import { useActCountdown } from '../../domain/game/act-countdown'
+import { loadMyGamePulse, type GamePulse } from '../../domain/game/game.pulse'
+import type { NarrativePhase } from '../../domain/game/game.types'
+import type { NarratorEvent } from '../../domain/narrator/narrator.lines'
+import { pickNarratorLine } from '../../domain/narrator/narrator.pick'
+
+const ACT_PHASES = new Set(['discovery', 'comparison', 'pressure', 'deliberation'])
+
+/** Same line for the same game and phase on every phone and reload: a stable pseudo-random pick. */
+function stableNarratorText(event: NarratorEvent, phase: NarrativePhase, seed: string): string | null {
+  let hash = 0
+  for (const char of `${seed}:${phase}`) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return pickNarratorLine(event, { phase }, new Set(), () => (hash % 1000) / 1000)?.text ?? null
+}
 
 function PlayerTableFragment({ state }: { state: PlayerGameState }) {
   const visiblePhases = new Set(['discovery', 'comparison', 'pressure', 'deliberation', 'final_vote', 'reveal'])
@@ -86,6 +104,7 @@ export default function PlayerShellPage() {
   const [roleOpen, setRoleOpen] = useState(false)
   const [revealOpen, setRevealOpen] = useState(false)
   const [coveredPhase, setCoveredPhase] = useState<string | null>(null)
+  const [pulse, setPulse] = useState<GamePulse | null>(null)
 
   const showNewEvidence = useCallback((evidence: NonNullable<typeof newEvidence>) => { buzz([40, 60, 40]); setNewEvidence(evidence) }, [])
 
@@ -339,17 +358,24 @@ export default function PlayerShellPage() {
     setAckPending(false)
   }
 
+  // Passive information only: no notification or vibration is tied to the pulse (spec §4).
+  const refetchPulse = useCallback(() => {
+    if (!gameCode || !hasState) return
+    void loadMyGamePulse(gameCode).then((result) => { if (result.ok) setPulse(result.value) })
+  }, [gameCode, hasState])
+
   const refetch = useCallback(() => {
     void getMyPlayerState(gameCode ?? '').then((result) => {
       applyAuthoritativeState(result)
     })
+    refetchPulse()
     refetchMissions()
     refetchFinalVote()
     refetchFinalScoring()
     refetchReveal()
     refetchTableTheory()
     refetchFeedback()
-  }, [applyAuthoritativeState, gameCode, refetchFeedback, refetchFinalScoring, refetchFinalVote, refetchMissions, refetchReveal, refetchTableTheory])
+  }, [applyAuthoritativeState, gameCode, refetchFeedback, refetchFinalScoring, refetchFinalVote, refetchMissions, refetchPulse, refetchReveal, refetchTableTheory])
 
   useEffect(() => {
     const handleFocus = () => refetch()
@@ -381,6 +407,7 @@ export default function PlayerShellPage() {
   useEffect(() => { refetchReveal() }, [refetchReveal])
   // Table Theory is a session checkpoint, not a separate final-theory screen.
   useEffect(() => { refetchTableTheory(); refetchFeedback() }, [narrativePhase, refetchFeedback, refetchTableTheory])
+  useEffect(() => { refetchPulse() }, [narrativePhase, refetchPulse])
 
   const avatarPathFor = useCallback((playerId: string) => playerAvatars.find((avatar) => avatar.playerId === playerId)?.avatarPath ?? null, [playerAvatars])
   const currentPlayerAvatarPath = state ? playerAvatars.find((avatar) => avatar.displayName === state.nickname)?.avatarPath ?? null : null
@@ -397,6 +424,15 @@ export default function PlayerShellPage() {
     : state?.narrative_phase === 'lobby' ? 'In attesa della Regia' : 'Il tuo ruolo'
   const phase = state?.narrative_phase ?? 'lobby'
   const act = getGameAct(phase)
+  const clockInput = useMemo(() => pulse && pulse.phase === phase ? { phaseChangedAtMs: pulse.phaseChangedAtMs, serverOffsetMs: pulse.serverOffsetMs, minutes: getGameAct(pulse.phase).minutes } : null, [pulse, phase])
+  const countdown = useActCountdown(clockInput)
+  const narratorText = useMemo(() => stableNarratorText(phase === 'lobby' ? 'room_open' : 'act_start', phase as NarrativePhase, gameCode ?? ''), [gameCode, phase])
+  const actHud = state && ACT_PHASES.has(phase) && !newEvidence && state.lifecycle !== 'completed'
+    ? <section className="player-act-hud" aria-label="Atto in corso"><ActHeader phase={phase} />{countdown && <Countdown countdown={countdown} caption="al prossimo atto" size="md" />}{narratorText && <p className="player-voice">«{narratorText}»</p>}</section>
+    : null
+  const pulsePanel = actHud && pulse
+    ? <section className="player-pulse" aria-label="Il polso della serata"><PulseBar label="Temperatura della sala" value={pulse.roomPulse} /><PulseBar label="Il tuo tavolo" value={pulse.tablePulse} /></section>
+    : null
   const phasePresentation = {
     lobby: { mood: 'phase-lobby' }, role_reveal: { mood: 'phase-role' }, briefing: { mood: 'phase-discovery' }, discovery: { mood: 'phase-discovery' }, comparison: { mood: 'phase-comparison' }, pressure: { mood: 'phase-pressure' }, deliberation: { mood: 'phase-deliberation' }, final_vote: { mood: 'phase-vote' }, reveal: { mood: 'phase-reveal' },
   } as const
@@ -430,7 +466,7 @@ export default function PlayerShellPage() {
         <p className="player-pressure-route-copy whitespace-pre-wrap">{state.pressure_instruction}</p>
       </section>
     </section>
-    if (state.narrative_phase === 'lobby' || !state.role) return roleOffer ? <PlayerRoleOfferDialog offer={roleOffer} serverOffsetMs={roleOfferOffset} pending={roleOfferPending} error={roleOfferError} onDecision={(decision) => void handleRoleOfferDecision(decision)} /> : <section className="player-lobby-moment" aria-labelledby="lobby-title"><Doorway /><h2 id="lobby-title">Sei dentro.</h2><p>In attesa dell’inizio.</p><ol className="player-rules"><li>Leggi quello che appare qui.</li><li>Chiudi il telefono.</li><li>Parla con chi hai davanti.</li></ol></section>
+    if (state.narrative_phase === 'lobby' || !state.role) return roleOffer ? <PlayerRoleOfferDialog offer={roleOffer} serverOffsetMs={roleOfferOffset} pending={roleOfferPending} error={roleOfferError} onDecision={(decision) => void handleRoleOfferDecision(decision)} /> : <section className="player-lobby-moment" aria-labelledby="lobby-title"><Doorway /><h2 id="lobby-title">Sei dentro, {state.nickname}.</h2><p>Tavolo {state.table_number} · posto {state.seat_number}</p><NoseLine grow={0.46} />{pulse && <p className="player-arrivals"><strong>{pulse.arrivedCount}</strong> <span>a tavola</span></p>}{narratorText && <p className="player-voice">«{narratorText}»</p>}<p className="player-waiting-status" role="status">In attesa dell’inizio.</p><ol className="player-rules"><li>Leggi quello che appare qui.</li><li>Chiudi il telefono.</li><li>Parla con chi hai davanti.</li></ol></section>
     return <section className="role-reveal-panel" aria-label="Il tuo ruolo privato"><PlayerRoleCard role={state.role} partner={rolePartner} onSeen={() => setRoleSeen(true)} />{state.role_acknowledged ? <p className="text-success" role="status">Ruolo confermato. Attendi la Regia.</p> : <><button className="action" type="button" disabled={ackPending || !roleSeen} onClick={() => void handleAcknowledge()}>{ackPending ? 'Conferma in corso…' : 'Ho capito il mio ruolo'}</button>{!roleSeen && <p className="player-hint">Prima guarda la carta.</p>}{ackError && <p role="alert" className="text-danger">{ackError}</p>}</>}</section>
   }
 
@@ -461,7 +497,7 @@ export default function PlayerShellPage() {
     <PlayerAppShell phase={title} identity={state.nickname} avatarPath={currentPlayerAvatarPath} secondaryMeta={`Tavolo ${state.table_number}, posto ${state.seat_number}`} phaseMood={phasePresentationValue.mood} progressPercent={state.lifecycle === 'completed' ? 100 : getGameActProgress(phase)} secondary={showEvidenceHistory ? <PlayerEvidencePanel gameId={state.game_id} gameCode={gameCode} hidden={Boolean(newEvidence)} onNewEvidence={showNewEvidence} /> : undefined} footer={footer} className={`player-session ${phase === 'lobby' || !state.role ? 'player-lobby' : ''}`}>
       <div className="player-stage" key={phase}>
         {state.lifecycle === 'paused' && <p className="player-paused" role="status">Pausa. La Regia riprenderà tra poco.</p>}
-        {roleOpen && inRoom && state.role ? <section aria-label="Il mio ruolo"><PlayerRoleCard role={state.role} partner={rolePartner} /></section> : <>{renderContent()}{missionPanel}{theoryPanel}</>}
+        {roleOpen && inRoom && state.role ? <section aria-label="Il mio ruolo"><PlayerRoleCard role={state.role} partner={rolePartner} /></section> : <>{actHud}{renderContent()}{missionPanel}{theoryPanel}{pulsePanel}</>}
       </div>
     </PlayerAppShell>
     {coveredPhase === phase && inRoom && !newEvidence && <TalkCover table={state.table_number} onOpen={() => setCoveredPhase(null)} />}
