@@ -2970,6 +2970,7 @@ export type Database = {
         Returns: {
           display_name: string
           player_id: string
+          table_number: number
         }[]
       }
       load_my_game_pulse: {

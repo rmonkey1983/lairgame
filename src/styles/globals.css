@@ -680,3 +680,7 @@ dd { margin: 0; font-weight: 700; text-align: right; }
 .player-waiting-status { color: var(--show-muted); font-size: .9rem; }
 .player-pulse { display: grid; gap: .7rem; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--show-line); }
 .player-lobby-moment .show-nose { max-width: 260px; margin: .2rem 0; }
+.show-candidate { min-width: 0; }
+.show-candidate .player-choice-card { width: 100%; overflow-wrap: anywhere; }
+.show-candidate .player-choice-card.is-selected { border-color: var(--show-red); box-shadow: var(--show-glow); }
+.player-final-vote .show-countdown { margin: .2rem 0 .6rem; }

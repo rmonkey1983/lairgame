@@ -254,7 +254,7 @@ describe('PlayerShellPage', () => {
     getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'final_vote', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator' } })
     loadFinalVoteCandidates.mockResolvedValue({ ok: true, value: [{ player_id: 'p2', display_name: 'Ada' }] })
     renderShell()
-    expect(await screen.findByRole('heading', { name: 'È il momento.' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Un nome.' })).toBeInTheDocument()
     expect(await screen.findByText('Quanto ti senti sicuro della scelta?')).toBeInTheDocument()
     expect(screen.queryByText(/ricostruisci|COSA|PERCHÉ/)).not.toBeInTheDocument()
   })
