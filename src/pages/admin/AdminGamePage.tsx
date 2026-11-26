@@ -60,6 +60,7 @@ import { listPlayerExclusions, setPlayerExclusion } from "../../domain/session/s
 import { BblScenarioRuntimePersistenceError, releaseBblScenarioEvidence } from "../../infrastructure/brain/bbl-scenario-runtime.persistence";
 import { RegiaDashboardGrid } from "../../components/admin/RegiaDashboardGrid";
 import { PlayerRecoveryPanel } from "../../components/admin/PlayerRecoveryPanel";
+import { StageAudioControl } from "../../components/admin/StageAudioControl";
 
 const lifecycleLabels: Record<GameLifecycle, string> = {
   draft: "Bozza",
@@ -588,6 +589,7 @@ export default function AdminGamePage() {
                 </section>
               )}
               </RegiaDashboardGrid>
+              <StageAudioControl gameCode={gameCode!} />
               </>}
               {page === 'players' && <><section className="regia-command-panel" aria-labelledby="players-page-title"><header className="regia-command-panel-header"><h2 id="players-page-title">Roster giocatori</h2><span>{roster?.length ?? overview.player_count} PRESENTI</span></header>{roster?.length ? <div className="regia-player-table"><div className="regia-player-table-header" aria-hidden="true"><span>Nome</span><span>Tavolo</span><span>Stato</span></div><ul className="regia-player-list">{roster.map((player) => { const role = roles?.find((item) => item.player_id === player.player_id); return <li key={player.player_id}><span className="regia-player-name"><strong>{player.nickname}</strong><small>Tavolo {player.table_number}, posto {player.seat_number}</small></span><em className={role?.role_acknowledged ? 'is-confirmed' : ''}>{excludedPlayerIds.includes(player.player_id) ? 'Assente' : role ? (role.role_acknowledged ? 'Confermato' : 'In attesa') : 'Connesso'}</em>{overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={exclusionPending !== null} onClick={() => void handleExclusion(player.player_id, !excludedPlayerIds.includes(player.player_id))}>{excludedPlayerIds.includes(player.player_id) ? 'Riammetti' : 'Segna assente'}<span className="sr-only"> {player.nickname}</span></button>}</li> })}</ul></div> : <p className="regia-empty-state">Nessun Player connesso.</p>}</section><PlayerRecoveryPanel gameCode={gameCode!} roster={roster} /></>}
               {page === 'tables' && <details open id="regia-tables" className="admin-disclosure admin-panel admin-roster" aria-labelledby="roster-title">

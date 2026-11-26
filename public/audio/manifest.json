@@ -1,0 +1,20 @@
+{
+  "cues": {
+    "act": "sfx/act.mp3",
+    "evidence": "sfx/evidence.mp3",
+    "verdict": "sfx/verdict.mp3",
+    "tick": "sfx/tick.mp3",
+    "reveal": "sfx/reveal.mp3"
+  },
+  "music": {
+    "lobby": "music/lobby.mp3",
+    "role_reveal": "music/role_reveal.mp3",
+    "briefing": "music/briefing.mp3",
+    "discovery": "music/discovery.mp3",
+    "comparison": "music/comparison.mp3",
+    "pressure": "music/pressure.mp3",
+    "deliberation": "music/deliberation.mp3",
+    "final_vote": "music/final_vote.mp3",
+    "reveal": "music/reveal.mp3"
+  }
+}
