@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useParams } from 'react-router-dom'
 import { Liar } from '../../components/common/Liar'
 import { QrCode } from '../../components/common/QrCode'
@@ -8,6 +8,12 @@ import { subscribeToStaffGameState } from '../../domain/session/staff.game.realt
 import { gsap, motionOk, useGSAP } from '../../lib/motion'
 
 const SEATS = 6
+
+/** Nicknames go up to 40 characters: the stylesheet needs the shape of the name to keep it on one screen. */
+function nameShape(name: string): CSSProperties {
+  const words = name.trim().split(/\s+/)
+  return { '--longest': Math.max(...words.map((word) => word.length)), '--words': words.length } as CSSProperties
+}
 
 /** Room screen for projector or TV: nothing secret is fetched until the Regia unveils the liar. */
 export default function AdminStagePage() {
@@ -106,7 +112,7 @@ export default function AdminStagePage() {
         <div className="stage-qr"><QrCode value={joinUrl} label="QR per entrare nella partita" /><p>{joinUrl.replace(/^https?:\/\//, '')}</p></div>
       </section>
         : phase === 'reveal' ? <section className="stage-truth" aria-live="assertive">
-          {liar ? <><p className="stage-line">Il Bugiardo era</p><h1 className="stage-liar">{liar}</h1>{ranked.length > 0 && <ol className="stage-ranking">{ranked.map((row) => <li key={row.table_number} className={row.rank === 1 ? 'is-winner' : ''}><span>{row.rank ?? '-'}</span>Tavolo {row.table_number}<strong>{row.score ?? '-'}</strong></li>)}</ol>}</>
+          {liar ? <><p className="stage-line">Il Bugiardo era</p><h1 className="stage-liar" style={nameShape(liar)}>{liar}</h1>{ranked.length > 0 && <ol className="stage-ranking">{ranked.map((row) => <li key={row.table_number} className={row.rank === 1 ? 'is-winner' : ''}><span>{row.rank ?? '-'}</span>Tavolo {row.table_number}<strong>{row.score ?? '-'}</strong></li>)}</ol>}</>
             : <div className="stage-question"><h1>Qualcuno vi ha mentito.</h1><button className="action" type="button" disabled={unveilingNow} onClick={() => void unveil()}>Svela il Bugiardo</button></div>}
         </section>
           : <section className="stage-act" key={phase}>

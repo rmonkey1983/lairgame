@@ -38,8 +38,8 @@ export function PlayerRecoveryPanel({ gameCode, roster }: { gameCode: string; ro
   return <section className="regia-command-panel mt-6" aria-labelledby="player-recovery-title">
     <header className="regia-command-panel-header"><h2 id="player-recovery-title">Recupero sicuro Player</h2><span>STAFF</span></header>
     <p className="regia-phase-note">Identifica il partecipante in presenza. Il codice dura 5 minuti, si lega a un solo nuovo dispositivo e richiede approvazione esplicita.</p>
-    <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-      <label className="grid gap-2 text-sm font-semibold" htmlFor="recovery-player">Player da identificare
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <label className="field" htmlFor="recovery-player">Player da identificare
         <select id="recovery-player" value={selectedPlayerId} onChange={(event) => setSelectedPlayerId(event.target.value)}>
           <option value="">Seleziona un Player</option>
           {(roster ?? []).map((player) => <option key={player.player_id} value={player.player_id}>{player.nickname}, Tavolo {player.table_number}, posto {player.seat_number}</option>)}
