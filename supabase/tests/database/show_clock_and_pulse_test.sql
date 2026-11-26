@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(20);
 
 select has_function('public', 'load_my_game_pulse', array['text'], 'player pulse RPC exists');
 select has_function('public', 'load_staff_room_pulse', array['text'], 'staff room pulse RPC exists');
@@ -53,9 +53,17 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select is((select count(*) from public.load_staff_room_pulse('SHOW1')), 2::bigint, 'staff gets one row per table');
 select ok((select pulse is null from public.load_staff_room_pulse('SHOW1') where table_number = 2), 'an empty table has no pulse');
 select throws_ok($$select public.set_stage_audio('SHOW1', 1.5, false)$$, 'P0001', 'INVALID_STAGE_AUDIO', 'volume above 1 is rejected');
+reset role;
+create temp table messages_before_audio as
+  select count(*) filter (where event = 'game_state_changed') players, count(*) filter (where event = 'staff_progress_changed') staff
+    from realtime.messages where topic = 'game:a0000000-0000-0000-0000-000000002000';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000002000","role":"authenticated","is_anonymous":false}', true);
 select public.set_stage_audio('SHOW1', 0.4, true);
 select ok((select bool_and(stage_audio_volume = 0.4 and stage_audio_muted) from public.load_staff_room_pulse('SHOW1')), 'stage audio settings round-trip');
 reset role;
+select is((select count(*) from realtime.messages where topic = 'game:a0000000-0000-0000-0000-000000002000' and event = 'game_state_changed'), (select players from messages_before_audio), 'a volume change does not wake the Players');
+select is((select count(*) from realtime.messages where topic = 'game:a0000000-0000-0000-0000-000000002000' and event = 'staff_progress_changed'), (select staff from messages_before_audio) + 1, 'a volume change wakes the staff screens once');
 
 select * from finish();
 rollback;
