@@ -1543,8 +1543,11 @@ export type Database = {
           id: string
           lifecycle: string
           narrative_phase: string
+          narrative_phase_changed_at: string
           reset_enabled: boolean
           scenario_version_id: string | null
+          stage_audio_muted: boolean
+          stage_audio_volume: number
           updated_at: string
         }
         Insert: {
@@ -1556,8 +1559,11 @@ export type Database = {
           id?: string
           lifecycle?: string
           narrative_phase?: string
+          narrative_phase_changed_at?: string
           reset_enabled?: boolean
           scenario_version_id?: string | null
+          stage_audio_muted?: boolean
+          stage_audio_volume?: number
           updated_at?: string
         }
         Update: {
@@ -1569,8 +1575,11 @@ export type Database = {
           id?: string
           lifecycle?: string
           narrative_phase?: string
+          narrative_phase_changed_at?: string
           reset_enabled?: boolean
           scenario_version_id?: string | null
+          stage_audio_muted?: boolean
+          stage_audio_volume?: number
           updated_at?: string
         }
         Relationships: [
@@ -2963,6 +2972,18 @@ export type Database = {
           player_id: string
         }[]
       }
+      load_my_game_pulse: {
+        Args: { game_code: string }
+        Returns: {
+          arrived_count: number
+          narrative_phase: string
+          phase_changed_at: string
+          room_pulse: number
+          server_now: string
+          table_number: number
+          table_pulse: number
+        }[]
+      }
       load_my_player_avatars: {
         Args: { game_code: string }
         Returns: {
@@ -3153,6 +3174,20 @@ export type Database = {
           player_id: string
           recommend_score: number
           updated_at: string
+        }[]
+      }
+      load_staff_room_pulse: {
+        Args: { game_code: string }
+        Returns: {
+          arrived_count: number
+          delivered_evidence_count: number
+          narrative_phase: string
+          phase_changed_at: string
+          pulse: number
+          server_now: string
+          stage_audio_muted: boolean
+          stage_audio_volume: number
+          table_number: number
         }[]
       }
       load_staff_table_scoring_results: {
@@ -3598,6 +3633,10 @@ export type Database = {
           excluded_player_id: string
           is_excluded: boolean
         }[]
+      }
+      set_stage_audio: {
+        Args: { game_code: string; muted: boolean; volume: number }
+        Returns: undefined
       }
       start_role_selection: {
         Args: { command_id: string; game_code: string }
