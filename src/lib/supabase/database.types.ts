@@ -562,6 +562,55 @@ export type Database = {
         }
         Relationships: []
       }
+      game_completion_commands: {
+        Row: {
+          archive_id: string
+          command_id: string
+          created_at: string
+          game_id: string
+          intent: string
+          staff_member_id: string
+        }
+        Insert: {
+          archive_id: string
+          command_id: string
+          created_at?: string
+          game_id: string
+          intent?: string
+          staff_member_id: string
+        }
+        Update: {
+          archive_id?: string
+          command_id?: string
+          created_at?: string
+          game_id?: string
+          intent?: string
+          staff_member_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_completion_commands_archive_id_fkey"
+            columns: ["archive_id"]
+            isOneToOne: false
+            referencedRelation: "game_postgame_archives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_completion_commands_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_completion_commands_staff_member_id_fkey"
+            columns: ["staff_member_id"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       game_evidence_content: {
         Row: {
           catalog_fingerprint: string
@@ -627,6 +676,119 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "games"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      game_final_scoring_answer_history: {
+        Row: {
+          central_lie_id: string | null
+          confidence: string | null
+          evidence_ids: Json
+          game_id: string
+          revision: number
+          submitted_at: string
+          voted_liar_player_id: string
+          voter_player_id: string
+        }
+        Insert: {
+          central_lie_id?: string | null
+          confidence?: string | null
+          evidence_ids?: Json
+          game_id: string
+          revision: number
+          submitted_at?: string
+          voted_liar_player_id: string
+          voter_player_id: string
+        }
+        Update: {
+          central_lie_id?: string | null
+          confidence?: string | null
+          evidence_ids?: Json
+          game_id?: string
+          revision?: number
+          submitted_at?: string
+          voted_liar_player_id?: string
+          voter_player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_final_scoring_answer_his_game_id_voted_liar_player_id_fkey"
+            columns: ["game_id", "voted_liar_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_final_scoring_answer_history_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_final_scoring_answer_history_game_id_voter_player_id_fkey"
+            columns: ["game_id", "voter_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      game_final_scoring_answers: {
+        Row: {
+          central_lie_id: string | null
+          confidence: string | null
+          evidence_ids: Json
+          game_id: string
+          revision: number
+          submitted_at: string
+          updated_at: string
+          voted_liar_player_id: string
+          voter_player_id: string
+        }
+        Insert: {
+          central_lie_id?: string | null
+          confidence?: string | null
+          evidence_ids?: Json
+          game_id: string
+          revision: number
+          submitted_at?: string
+          updated_at?: string
+          voted_liar_player_id: string
+          voter_player_id: string
+        }
+        Update: {
+          central_lie_id?: string | null
+          confidence?: string | null
+          evidence_ids?: Json
+          game_id?: string
+          revision?: number
+          submitted_at?: string
+          updated_at?: string
+          voted_liar_player_id?: string
+          voter_player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_final_scoring_answers_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_final_scoring_answers_game_id_voted_liar_player_id_fkey"
+            columns: ["game_id", "voted_liar_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_final_scoring_answers_game_id_voter_player_id_fkey"
+            columns: ["game_id", "voter_player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
           },
         ]
       }
@@ -873,6 +1035,87 @@ export type Database = {
           },
         ]
       }
+      game_player_exclusions: {
+        Row: {
+          command_id: string
+          created_at: string
+          excluded_by: string
+          game_id: string
+          player_id: string
+        }
+        Insert: {
+          command_id: string
+          created_at?: string
+          excluded_by: string
+          game_id: string
+          player_id: string
+        }
+        Update: {
+          command_id?: string
+          created_at?: string
+          excluded_by?: string
+          game_id?: string
+          player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_player_exclusions_excluded_by_fkey"
+            columns: ["excluded_by"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_player_exclusions_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_player_exclusions_game_id_player_id_fkey"
+            columns: ["game_id", "player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      game_postgame_archives: {
+        Row: {
+          completed_at: string
+          game_id: string
+          id: string
+          intent: string
+          run_number: number
+          snapshot: Json
+        }
+        Insert: {
+          completed_at?: string
+          game_id: string
+          id?: string
+          intent?: string
+          run_number: number
+          snapshot: Json
+        }
+        Update: {
+          completed_at?: string
+          game_id?: string
+          id?: string
+          intent?: string
+          run_number?: number
+          snapshot?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_postgame_archives_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       game_reset_commands: {
         Row: {
           command_id: string
@@ -1026,7 +1269,7 @@ export type Database = {
           game_id: string
           id: string
           investigation_pair_ref: string | null
-          liar_player_id: string
+          liar_player_id: string | null
           locked_at: string | null
           publication_fingerprint: string | null
           release_plan_ref: string | null
@@ -1048,7 +1291,7 @@ export type Database = {
           game_id: string
           id?: string
           investigation_pair_ref?: string | null
-          liar_player_id: string
+          liar_player_id?: string | null
           locked_at?: string | null
           publication_fingerprint?: string | null
           release_plan_ref?: string | null
@@ -1070,7 +1313,7 @@ export type Database = {
           game_id?: string
           id?: string
           investigation_pair_ref?: string | null
-          liar_player_id?: string
+          liar_player_id?: string | null
           locked_at?: string | null
           publication_fingerprint?: string | null
           release_plan_ref?: string | null
@@ -1104,6 +1347,156 @@ export type Database = {
             columns: ["source_scenario_version_id"]
             isOneToOne: false
             referencedRelation: "scenario_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      game_table_scoring_results: {
+        Row: {
+          central_lie_points: number
+          competitive: boolean
+          eligible_count: number
+          evidence_points: number
+          game_id: string
+          liar_points: number
+          published_at: string
+          rank: number | null
+          score: number | null
+          scoring_version: string
+          table_id: string
+          table_number: number
+          tie_group: number | null
+        }
+        Insert: {
+          central_lie_points?: number
+          competitive: boolean
+          eligible_count: number
+          evidence_points?: number
+          game_id: string
+          liar_points?: number
+          published_at?: string
+          rank?: number | null
+          score?: number | null
+          scoring_version?: string
+          table_id: string
+          table_number: number
+          tie_group?: number | null
+        }
+        Update: {
+          central_lie_points?: number
+          competitive?: boolean
+          eligible_count?: number
+          evidence_points?: number
+          game_id?: string
+          liar_points?: number
+          published_at?: string
+          rank?: number | null
+          score?: number | null
+          scoring_version?: string
+          table_id?: string
+          table_number?: number
+          tie_group?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_table_scoring_results_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_table_scoring_results_game_id_table_id_fkey"
+            columns: ["game_id", "table_id"]
+            isOneToOne: true
+            referencedRelation: "game_tables"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      game_table_theory_history: {
+        Row: {
+          central_lie_id: string | null
+          checkpoint: string
+          confidence: string
+          created_at: string
+          created_by_player_id: string
+          evidence_ids: Json
+          game_id: string
+          game_table_id: string
+          id: string
+          phase: string
+          reason: string
+          revision: number
+          submission_fingerprint: string | null
+          suspected_player_id: string
+        }
+        Insert: {
+          central_lie_id?: string | null
+          checkpoint: string
+          confidence: string
+          created_at?: string
+          created_by_player_id: string
+          evidence_ids?: Json
+          game_id: string
+          game_table_id: string
+          id?: string
+          phase: string
+          reason: string
+          revision: number
+          submission_fingerprint?: string | null
+          suspected_player_id: string
+        }
+        Update: {
+          central_lie_id?: string | null
+          checkpoint?: string
+          confidence?: string
+          created_at?: string
+          created_by_player_id?: string
+          evidence_ids?: Json
+          game_id?: string
+          game_table_id?: string
+          id?: string
+          phase?: string
+          reason?: string
+          revision?: number
+          submission_fingerprint?: string | null
+          suspected_player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_table_theory_history_game_id_created_by_player_id_fkey"
+            columns: ["game_id", "created_by_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_table_theory_history_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_table_theory_history_game_id_game_table_id_fkey"
+            columns: ["game_id", "game_table_id"]
+            isOneToOne: false
+            referencedRelation: "game_tables"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_table_theory_history_game_id_suspected_player_id_fkey"
+            columns: ["game_id", "suspected_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+          {
+            foreignKeyName: "game_table_theory_history_game_table_id_fkey"
+            columns: ["game_table_id"]
+            isOneToOne: false
+            referencedRelation: "game_tables"
             referencedColumns: ["id"]
           },
         ]
@@ -1145,8 +1538,8 @@ export type Database = {
           code: string
           created_at: string
           event_id: string
-          final_vote_locked_at: string | null
           final_vote_contract: string
+          final_vote_locked_at: string | null
           id: string
           lifecycle: string
           narrative_phase: string
@@ -1158,8 +1551,8 @@ export type Database = {
           code: string
           created_at?: string
           event_id: string
-          final_vote_locked_at?: string | null
           final_vote_contract?: string
+          final_vote_locked_at?: string | null
           id?: string
           lifecycle?: string
           narrative_phase?: string
@@ -1171,8 +1564,8 @@ export type Database = {
           code?: string
           created_at?: string
           event_id?: string
-          final_vote_locked_at?: string | null
           final_vote_contract?: string
+          final_vote_locked_at?: string | null
           id?: string
           lifecycle?: string
           narrative_phase?: string
@@ -1245,6 +1638,221 @@ export type Database = {
           },
         ]
       }
+      player_game_avatars: {
+        Row: {
+          avatar_path: string
+          created_at: string
+          game_id: string
+          player_id: string
+          updated_at: string
+        }
+        Insert: {
+          avatar_path: string
+          created_at?: string
+          game_id: string
+          player_id: string
+          updated_at?: string
+        }
+        Update: {
+          avatar_path?: string
+          created_at?: string
+          game_id?: string
+          player_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_game_avatars_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_game_avatars_game_id_player_id_fkey"
+            columns: ["game_id", "player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      player_game_feedback: {
+        Row: {
+          comfort: number
+          created_at: string
+          fun: number
+          game_id: string
+          involvement: number
+          memorable_moment: string | null
+          player_id: string
+          recommend_score: number
+          updated_at: string
+        }
+        Insert: {
+          comfort: number
+          created_at?: string
+          fun: number
+          game_id: string
+          involvement: number
+          memorable_moment?: string | null
+          player_id: string
+          recommend_score: number
+          updated_at?: string
+        }
+        Update: {
+          comfort?: number
+          created_at?: string
+          fun?: number
+          game_id?: string
+          involvement?: number
+          memorable_moment?: string | null
+          player_id?: string
+          recommend_score?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_game_feedback_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_game_feedback_game_id_player_id_fkey"
+            columns: ["game_id", "player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      player_game_profiles: {
+        Row: {
+          created_at: string
+          exposure_level: string
+          game_id: string
+          participation_level: string
+          player_id: string
+          social_style: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          exposure_level: string
+          game_id: string
+          participation_level: string
+          player_id: string
+          social_style: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          exposure_level?: string
+          game_id?: string
+          participation_level?: string
+          player_id?: string
+          social_style?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_game_profiles_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_game_profiles_game_id_player_id_fkey"
+            columns: ["game_id", "player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      player_recovery_requests: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          challenge_digest: string
+          command_id: string
+          created_at: string
+          created_by: string
+          expires_at: string
+          game_id: string
+          id: string
+          player_id: string
+          previous_auth_user_id: string
+          replacement_auth_user_id: string | null
+          requested_at: string | null
+          status: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          challenge_digest: string
+          command_id: string
+          created_at?: string
+          created_by: string
+          expires_at: string
+          game_id: string
+          id?: string
+          player_id: string
+          previous_auth_user_id: string
+          replacement_auth_user_id?: string | null
+          requested_at?: string | null
+          status?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          challenge_digest?: string
+          command_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          game_id?: string
+          id?: string
+          player_id?: string
+          previous_auth_user_id?: string
+          replacement_auth_user_id?: string | null
+          requested_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_recovery_requests_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_recovery_requests_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_recovery_requests_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_recovery_requests_game_id_player_id_fkey"
+            columns: ["game_id", "player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
       players: {
         Row: {
           auth_user_id: string
@@ -1290,6 +1898,196 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "game_tables"
             referencedColumns: ["game_id", "id"]
+          },
+        ]
+      }
+      role_selection_offers: {
+        Row: {
+          attempt_number: number
+          decided_at: string | null
+          decision_command_id: string | null
+          expires_at: string
+          game_id: string
+          id: string
+          offered_at: string
+          player_id: string | null
+          profile_complete: boolean
+          role: string
+          session_id: string
+          status: string
+          suitability_score: number
+        }
+        Insert: {
+          attempt_number: number
+          decided_at?: string | null
+          decision_command_id?: string | null
+          expires_at: string
+          game_id: string
+          id?: string
+          offered_at?: string
+          player_id?: string | null
+          profile_complete: boolean
+          role: string
+          session_id: string
+          status?: string
+          suitability_score: number
+        }
+        Update: {
+          attempt_number?: number
+          decided_at?: string | null
+          decision_command_id?: string | null
+          expires_at?: string
+          game_id?: string
+          id?: string
+          offered_at?: string
+          player_id?: string | null
+          profile_complete?: boolean
+          role?: string
+          session_id?: string
+          status?: string
+          suitability_score?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_selection_offers_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_selection_offers_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_selection_offers_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "role_selection_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      role_selection_sessions: {
+        Row: {
+          accomplice_player_id: string | null
+          blocked_reason: string | null
+          cancelled_at: string | null
+          completed_at: string | null
+          game_id: string
+          id: string
+          liar_player_id: string | null
+          liar_table_id: string | null
+          run_closed_at: string | null
+          started_at: string
+          started_by: string
+          status: string
+        }
+        Insert: {
+          accomplice_player_id?: string | null
+          blocked_reason?: string | null
+          cancelled_at?: string | null
+          completed_at?: string | null
+          game_id: string
+          id?: string
+          liar_player_id?: string | null
+          liar_table_id?: string | null
+          run_closed_at?: string | null
+          started_at?: string
+          started_by: string
+          status: string
+        }
+        Update: {
+          accomplice_player_id?: string | null
+          blocked_reason?: string | null
+          cancelled_at?: string | null
+          completed_at?: string | null
+          game_id?: string
+          id?: string
+          liar_player_id?: string | null
+          liar_table_id?: string | null
+          run_closed_at?: string | null
+          started_at?: string
+          started_by?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_selection_sessions_accomplice_player_id_fkey"
+            columns: ["accomplice_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_selection_sessions_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_selection_sessions_liar_player_id_fkey"
+            columns: ["liar_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_selection_sessions_liar_table_id_fkey"
+            columns: ["liar_table_id"]
+            isOneToOne: false
+            referencedRelation: "game_tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_selection_sessions_started_by_fkey"
+            columns: ["started_by"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      role_selection_staff_commands: {
+        Row: {
+          action: string
+          command_id: string
+          created_at: string
+          game_id: string
+          session_id: string
+        }
+        Insert: {
+          action: string
+          command_id: string
+          created_at?: string
+          game_id: string
+          session_id: string
+        }
+        Update: {
+          action?: string
+          command_id?: string
+          created_at?: string
+          game_id?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_selection_staff_commands_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_selection_staff_commands_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "role_selection_sessions"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1513,52 +2311,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      get_staff_player_profiles: {
-        Args: { game_code: string }
-        Returns: { exposure_level: string; participation_level: string; player_id: string; social_style: string }[]
-      }
-      list_player_exclusions: {
-        Args: { game_code: string }
-        Returns: { excluded_player_id: string }[]
-      }
-      reject_player_recovery: {
-        Args: { request_id: string }
-        Returns: { recovery_request_id: string; status: string }[]
-      }
-      set_player_exclusion: {
-        Args: { command_id: string; excluded: boolean; game_code: string; player_id: string }
-        Returns: { excluded_player_id: string; is_excluded: boolean }[]
-      }
-      approve_player_recovery: {
-        Args: { request_id: string }
-        Returns: { approved_at: string; game_id: string; player_id: string; request_id: string; status: string }[]
-      }
-      create_player_recovery_challenge: {
-        Args: { command_id: string; game_code: string; player_id: string }
-        Returns: { challenge_code: string; expires_at: string; game_code: string; nickname: string; player_id: string; request_id: string }[]
-      }
-      list_player_recovery_requests: {
-        Args: { game_code: string }
-        Returns: { expires_at: string; nickname: string; player_id: string; request_id: string; requested_at: string | null; seat_number: number; status: string; table_number: number }[]
-      }
-      request_player_recovery: {
-        Args: { challenge_code: string; game_code: string }
-        Returns: { expires_at: string; game_code: string; player_id: string; request_id: string; status: string }[]
-      }
-      complete_game_and_reset: {
-        Args: { command_id: string; game_code: string }
-        Returns: {
-          archive_id: string
-          command_id: string
-          completed_at: string
-          game_code: string
-          game_id: string
-          lifecycle: string
-          narrative_phase: string
-          run_number: number
-          avatar_paths: string[]
-        }[]
-      }
       acknowledge_my_mission: {
         Args: { game_code: string; mission_id: string }
         Returns: {
@@ -1571,6 +2323,15 @@ export type Database = {
         Returns: {
           acknowledged_at: string
           game_id: string
+        }[]
+      }
+      advance_role_selection: {
+        Args: { command_id: string; game_code: string }
+        Returns: {
+          attempt_count: number
+          role: string
+          session_id: string
+          status: string
         }[]
       }
       append_brain_decision_set: {
@@ -1650,6 +2411,16 @@ export type Database = {
           updated_at: string
         }[]
       }
+      approve_player_recovery: {
+        Args: { request_id: string }
+        Returns: {
+          approved_at: string
+          game_id: string
+          player_id: string
+          request_id: string
+          status: string
+        }[]
+      }
       assign_game_roles: {
         Args: { command_id: string; game_code: string }
         Returns: {
@@ -1660,29 +2431,30 @@ export type Database = {
           player_count: number
         }[]
       }
-      advance_role_selection: {
+      complete_game_and_reset: {
         Args: { command_id: string; game_code: string }
-        Returns: { attempt_count: number; role: string; session_id: string; status: string }[]
+        Returns: {
+          archive_id: string
+          avatar_paths: string[]
+          command_id: string
+          completed_at: string
+          game_code: string
+          game_id: string
+          lifecycle: string
+          narrative_phase: string
+          run_number: number
+        }[]
       }
-      get_my_role_offer: {
-        Args: { game_code: string }
-        Returns: { expires_at: string; offer_id: string; offered_at: string; role: string; server_now: string; status: string }[]
-      }
-      get_my_role_partner: {
-        Args: { game_code: string }
-        Returns: { partner_name: string }[]
-      }
-      get_role_selection_status: {
-        Args: { game_code: string }
-        Returns: { attempt_count: number; blocked_reason: string; selection_role: string; incomplete_profiles: number; pending_expires_at: string; session_id: string; status: string }[]
-      }
-      respond_to_my_role_offer: {
-        Args: { command_id: string; decision: string; game_code: string; offer_id: string }
-        Returns: { decided_at: string; offer_id: string; status: string }[]
-      }
-      start_role_selection: {
-        Args: { command_id: string; game_code: string }
-        Returns: { attempt_count: number; role: string; session_id: string; status: string }[]
+      create_player_recovery_challenge: {
+        Args: { command_id: string; game_code: string; player_id: string }
+        Returns: {
+          challenge_code: string
+          expires_at: string
+          game_code: string
+          nickname: string
+          player_id: string
+          request_id: string
+        }[]
       }
       execute_approved_regia_proposal: {
         Args: { proposal_id: string; session_id: string }
@@ -1743,12 +2515,41 @@ export type Database = {
           table_number: number
         }[]
       }
+      get_my_role_offer: {
+        Args: { game_code: string }
+        Returns: {
+          expires_at: string
+          offer_id: string
+          offered_at: string
+          role: string
+          server_now: string
+          status: string
+        }[]
+      }
+      get_my_role_partner: {
+        Args: { game_code: string }
+        Returns: {
+          partner_name: string
+        }[]
+      }
       get_my_staff_access: {
         Args: never
         Returns: {
           active: boolean
           display_name: string
           staff_member_id: string
+        }[]
+      }
+      get_role_selection_status: {
+        Args: { game_code: string }
+        Returns: {
+          attempt_count: number
+          blocked_reason: string
+          incomplete_profiles: number
+          pending_expires_at: string
+          selection_role: string
+          session_id: string
+          status: string
         }[]
       }
       get_staff_game_clues: {
@@ -1823,6 +2624,15 @@ export type Database = {
           table_number: number
         }[]
       }
+      get_staff_player_profiles: {
+        Args: { game_code: string }
+        Returns: {
+          exposure_level: string
+          participation_level: string
+          player_id: string
+          social_style: string
+        }[]
+      }
       join_game: {
         Args: {
           p_game_code: string
@@ -1837,6 +2647,25 @@ export type Database = {
           nickname: string
           player_id: string
           seat_number: number
+          table_number: number
+        }[]
+      }
+      list_player_exclusions: {
+        Args: { game_code: string }
+        Returns: {
+          excluded_player_id: string
+        }[]
+      }
+      list_player_recovery_requests: {
+        Args: { game_code: string }
+        Returns: {
+          expires_at: string
+          nickname: string
+          player_id: string
+          request_id: string
+          requested_at: string
+          seat_number: number
+          status: string
           table_number: number
         }[]
       }
@@ -2012,15 +2841,92 @@ export type Database = {
           accomplice_player_id: string
           altered_value: string
           controlled_lie_dimension: string
+          correct_what_label: string
+          correct_why_label: string
           liar_display_name: string
           liar_player_id: string
+          reveal_narrative: string
           scapegoat_display_name: string
+          scapegoat_explanation: string
+          scapegoat_is_innocent: boolean
           scapegoat_player_id: string
+          source_kind: string
           status: string
+          theory_dimensions_correct: number
+          theory_submitted: boolean
+          theory_what_choice_id: string
+          theory_what_correct: boolean
+          theory_what_label: string
+          theory_who_correct: boolean
+          theory_who_display_name: string
+          theory_who_player_id: string
+          theory_why_choice_id: string
+          theory_why_correct: boolean
+          theory_why_label: string
           truthful_value: string
           vote_is_correct: boolean
           vote_target_display_name: string
           vote_target_player_id: string
+        }[]
+      }
+      load_my_final_reveal_v2_compat: {
+        Args: { game_code: string }
+        Returns: {
+          accomplice_display_name: string
+          accomplice_player_id: string
+          altered_value: string
+          controlled_lie_dimension: string
+          correct_what_label: string
+          correct_why_label: string
+          liar_display_name: string
+          liar_player_id: string
+          reveal_narrative: string
+          scapegoat_display_name: string
+          scapegoat_explanation: string
+          scapegoat_is_innocent: boolean
+          scapegoat_player_id: string
+          source_kind: string
+          status: string
+          theory_dimensions_correct: number
+          theory_submitted: boolean
+          theory_what_choice_id: string
+          theory_what_correct: boolean
+          theory_what_label: string
+          theory_who_correct: boolean
+          theory_who_display_name: string
+          theory_who_player_id: string
+          theory_why_choice_id: string
+          theory_why_correct: boolean
+          theory_why_label: string
+          truthful_value: string
+          vote_is_correct: boolean
+          vote_target_display_name: string
+          vote_target_player_id: string
+        }[]
+      }
+      load_my_final_scoring_answer: {
+        Args: { game_code: string }
+        Returns: {
+          central_lie_id: string
+          confidence: string
+          evidence_ids: Json
+          locked: boolean
+          revision: number
+          voted_liar_player_id: string
+          voter_player_id: string
+        }[]
+      }
+      load_my_final_scoring_options: {
+        Args: { game_code: string }
+        Returns: {
+          central_lie_choices: Json
+          evidence_choices: Json
+          game_id: string
+          liar_choices: Json
+          locked: boolean
+          required: boolean
+          submitted: boolean
+          voter_player_id: string
         }[]
       }
       load_my_final_theory_v2: {
@@ -2057,17 +2963,13 @@ export type Database = {
           player_id: string
         }[]
       }
-      load_my_player_feedback: {
+      load_my_player_avatars: {
         Args: { game_code: string }
         Returns: {
-          comfort: number
-          fun: number
-          game_id: string
-          involvement: number
-          memorable_moment: string | null
+          avatar_path: string
+          display_name: string
           player_id: string
-          recommend_score: number
-          updated_at: string
+          table_number: number
         }[]
       }
       load_my_player_evidence_deliveries: {
@@ -2081,6 +2983,19 @@ export type Database = {
           id: string
           player_id: string
           projection_fingerprint: string
+        }[]
+      }
+      load_my_player_feedback: {
+        Args: { game_code: string }
+        Returns: {
+          comfort: number
+          fun: number
+          game_id: string
+          involvement: number
+          memorable_moment: string
+          player_id: string
+          recommend_score: number
+          updated_at: string
         }[]
       }
       load_my_player_missions: {
@@ -2106,12 +3021,41 @@ export type Database = {
           updated_at: string
         }[]
       }
+      load_my_simplified_reveal_aggregates: {
+        Args: { game_code: string }
+        Returns: {
+          confidence_distribution: Json
+          status: string
+          theory_changes: Json
+          vote_distribution: Json
+        }[]
+      }
+      load_my_simplified_reveal_key_evidence: {
+        Args: { game_code: string }
+        Returns: {
+          key_evidence: Json
+          status: string
+        }[]
+      }
+      load_my_table_scoring_results: {
+        Args: { game_code: string }
+        Returns: {
+          competitive: boolean
+          rank: number
+          score: number
+          table_number: number
+          tie_group: number
+        }[]
+      }
       load_my_table_theory: {
         Args: { game_code: string }
         Returns: {
+          central_lie_id: string
+          central_lie_label: string
           checkpoint: string
           confidence: string
           created_at: string
+          evidence_ids: Json
           game_id: string
           game_table_id: string
           id: string
@@ -2130,29 +3074,19 @@ export type Database = {
           player_id: string
         }[]
       }
-      load_my_player_avatars: {
+      load_my_table_theory_options: {
         Args: { game_code: string }
         Returns: {
-          avatar_path: string | null
-          display_name: string
-          player_id: string
-          table_number: number | null
+          central_lie_choices: Json
+          evidence_choices: Json
         }[]
       }
-      load_my_simplified_reveal_aggregates: {
+      load_staff_final_scoring_progress: {
         Args: { game_code: string }
         Returns: {
-          confidence_distribution: Json
-          status: string
-          theory_changes: Json
-          vote_distribution: Json
-        }[]
-      }
-      load_my_simplified_reveal_key_evidence: {
-        Args: { game_code: string }
-        Returns: {
-          key_evidence: Json
-          status: string
+          eligible: number
+          locked: boolean
+          submitted: number
         }[]
       }
       load_staff_final_theory_v2_results: {
@@ -2214,20 +3148,37 @@ export type Database = {
           fun: number
           game_id: string
           involvement: number
-          memorable_moment: string | null
+          memorable_moment: string
           nickname: string
           player_id: string
           recommend_score: number
           updated_at: string
         }[]
       }
+      load_staff_table_scoring_results: {
+        Args: { game_code: string }
+        Returns: {
+          central_lie_points: number
+          competitive: boolean
+          eligible_count: number
+          evidence_points: number
+          liar_points: number
+          rank: number
+          score: number
+          table_number: number
+          tie_group: number
+        }[]
+      }
       load_staff_table_theories: {
         Args: { game_code: string }
         Returns: {
+          central_lie_id: string
+          central_lie_label: string
           checkpoint: string
           confidence: string
           created_at: string
           created_by_player_id: string
+          evidence_ids: Json
           game_id: string
           game_table_id: string
           id: string
@@ -2291,6 +3242,20 @@ export type Database = {
           truth_fingerprint: string
         }[]
       }
+      publish_table_scoring: {
+        Args: { game_code: string }
+        Returns: {
+          central_lie_points: number
+          competitive: boolean
+          eligible_count: number
+          evidence_points: number
+          liar_points: number
+          rank: number
+          score: number
+          table_number: number
+          tie_group: number
+        }[]
+      }
       reject_brain_regia_proposal: {
         Args: { proposal_id: string; session_id: string }
         Returns: {
@@ -2305,6 +3270,13 @@ export type Database = {
           updated_at: string
         }[]
       }
+      reject_player_recovery: {
+        Args: { request_id: string }
+        Returns: {
+          recovery_request_id: string
+          status: string
+        }[]
+      }
       release_bbl_scenario_evidence: {
         Args: { command_id: string; game_code: string }
         Returns: {
@@ -2315,16 +3287,26 @@ export type Database = {
           narrative_phase: string
         }[]
       }
+      request_player_recovery: {
+        Args: { challenge_code: string; game_code: string }
+        Returns: {
+          expires_at: string
+          game_code: string
+          player_id: string
+          request_id: string
+          status: string
+        }[]
+      }
       reset_game_for_testing: {
         Args: { command_id: string; game_code: string }
         Returns: {
+          avatar_paths: string[]
           command_id: string
           game_code: string
           game_id: string
           lifecycle: string
           narrative_phase: string
           reset_at: string
-          avatar_paths: string[]
         }[]
       }
       resolve_my_player_safe_evidence_content: {
@@ -2336,6 +3318,31 @@ export type Database = {
           game_id: string
           player_id: string
           text: string
+        }[]
+      }
+      resolve_my_player_safe_evidence_content_v2: {
+        Args: { evidence_id: string; game_id: string }
+        Returns: {
+          content_version: string
+          evidence_id: string
+          fingerprint: string
+          game_id: string
+          player_id: string
+          presentation_kind: string
+          text: string
+        }[]
+      }
+      respond_to_my_role_offer: {
+        Args: {
+          command_id: string
+          decision: string
+          game_code: string
+          offer_id: string
+        }
+        Returns: {
+          decided_at: string
+          offer_id: string
+          status: string
         }[]
       }
       save_authoritative_game_package:
@@ -2464,6 +3471,51 @@ export type Database = {
           truth_snapshot: Json
         }[]
       }
+      save_my_player_avatar: {
+        Args: { avatar_path: string; game_code: string }
+        Returns: {
+          avatar_path: string
+          game_id: string
+          player_id: string
+          updated_at: string
+        }[]
+      }
+      save_my_player_feedback: {
+        Args: {
+          comfort: number
+          fun: number
+          game_code: string
+          involvement: number
+          memorable_moment?: string
+          recommend_score: number
+        }
+        Returns: {
+          comfort: number
+          fun: number
+          game_id: string
+          involvement: number
+          memorable_moment: string
+          player_id: string
+          recommend_score: number
+          updated_at: string
+        }[]
+      }
+      save_my_player_profile: {
+        Args: {
+          exposure_level: string
+          game_code: string
+          participation_level: string
+          social_style: string
+        }
+        Returns: {
+          exposure_level: string
+          game_id: string
+          participation_level: string
+          player_id: string
+          social_style: string
+          updated_at: string
+        }[]
+      }
       save_player_evidence_delivery: {
         Args: {
           evidence_id: string
@@ -2535,70 +3587,40 @@ export type Database = {
           target_player_id: string
         }[]
       }
-      save_my_player_feedback: {
+      set_player_exclusion: {
         Args: {
-          comfort: number
-          fun: number
+          command_id: string
+          excluded: boolean
           game_code: string
-          involvement: number
-          memorable_moment?: string
-          recommend_score: number
+          player_id: string
         }
         Returns: {
-          comfort: number
-          fun: number
-          game_id: string
-          involvement: number
-          memorable_moment: string | null
-          player_id: string
-          recommend_score: number
-          updated_at: string
+          excluded_player_id: string
+          is_excluded: boolean
         }[]
       }
-      save_my_player_profile: {
-        Args: {
-          exposure_level: string
-          game_code: string
-          participation_level: string
-          social_style: string
-        }
+      start_role_selection: {
+        Args: { command_id: string; game_code: string }
         Returns: {
-          exposure_level: string
-          game_id: string
-          participation_level: string
-          player_id: string
-          social_style: string
-          updated_at: string
+          attempt_count: number
+          role: string
+          session_id: string
+          status: string
         }[]
       }
-      save_my_player_avatar: {
-        Args: { avatar_path: string; game_code: string }
-        Returns: {
-          avatar_path: string
-          game_id: string
-          player_id: string
-          updated_at: string
-        }[]
-      }
-      submit_my_table_theory: {
+      submit_final_scoring_answer: {
         Args: {
-          checkpoint: string
+          central_lie_id: string
           confidence: string
+          evidence_ids: Json
           game_code: string
-          reason: string
-          suspected_player_id: string
+          voted_liar_player_id: string
         }
         Returns: {
-          checkpoint: string
-          confidence: string
-          created_at: string
           game_id: string
-          game_table_id: string
-          id: string
-          phase: string
-          reason: string
+          locked: boolean
           revision: number
-          suspected_player_id: string
+          voter_player_id: string
         }[]
       }
       submit_final_theory_v2: {
@@ -2633,6 +3655,31 @@ export type Database = {
           target_player_id: string
           updated_at: string
           voter_player_id: string
+        }[]
+      }
+      submit_my_table_theory: {
+        Args: {
+          central_lie_id?: string
+          checkpoint: string
+          confidence: string
+          evidence_ids?: Json
+          game_code: string
+          reason: string
+          suspected_player_id: string
+        }
+        Returns: {
+          central_lie_id: string
+          checkpoint: string
+          confidence: string
+          created_at: string
+          evidence_ids: Json
+          game_id: string
+          game_table_id: string
+          id: string
+          phase: string
+          reason: string
+          revision: number
+          suspected_player_id: string
         }[]
       }
       transition_game_lifecycle: {
@@ -2802,3 +3849,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+

@@ -40,6 +40,7 @@ function mapError(error: { message: string }): Result<never> {
     FINAL_VOTE_PHASE_REQUIRED: { code: 'CONFLICT', message: 'Il voto finale non è disponibile in questa fase.' },
     FINAL_VOTE_LOCKED: { code: 'CONFLICT', message: 'Il voto finale è già stato chiuso.' },
     INVALID_THEORY_WHO: { code: 'VALIDATION', message: 'La scelta del Bugiardo non è valida.' },
+    SELF_VOTE_NOT_ALLOWED: { code: 'VALIDATION', message: 'Non puoi votare te stesso.' },
     INVALID_THEORY_WHAT: { code: 'VALIDATION', message: 'La menzogna centrale non è valida.' },
     INVALID_SCORING_EVIDENCE: { code: 'VALIDATION', message: 'Le evidenze selezionate non sono valide.' },
     SCORING_NOT_REQUIRED: { code: 'FORBIDDEN', message: 'Questa sessione non partecipa al punteggio investigativo.' },
@@ -77,7 +78,7 @@ export async function loadMyFinalScoringAnswer(gameCode: string): Promise<Result
   return ok({ voterPlayerId: String(row.voter_player_id), votedLiarPlayerId: row.voted_liar_player_id ? String(row.voted_liar_player_id) : null, centralLieId: row.central_lie_id ? String(row.central_lie_id) : null, evidenceIds: Array.isArray(row.evidence_ids) ? row.evidence_ids.map(String) : [], confidence: row.confidence === 'LOW' || row.confidence === 'MEDIUM' || row.confidence === 'HIGH' ? row.confidence : null, revision: Number(row.revision ?? 0), locked: row.locked === true })
 }
 
-export async function submitMyFinalScoringAnswer(gameCode: string, votedLiarPlayerId: string, centralLieId: string, evidenceIds: readonly string[], confidence: 'LOW' | 'MEDIUM' | 'HIGH' | null): Promise<Result<Pick<PlayerFinalScoringAnswer, 'voterPlayerId' | 'revision' | 'locked'>>> {
+export async function submitMyFinalScoringAnswer(gameCode: string, votedLiarPlayerId: string, centralLieId: string | null, evidenceIds: readonly string[], confidence: 'LOW' | 'MEDIUM' | 'HIGH' | null): Promise<Result<Pick<PlayerFinalScoringAnswer, 'voterPlayerId' | 'revision' | 'locked'>>> {
   if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
   const { data, error } = await playerSupabaseClient.rpc('submit_final_scoring_answer' as never, { game_code: gameCode, voted_liar_player_id: votedLiarPlayerId, central_lie_id: centralLieId, evidence_ids: [...evidenceIds], confidence } as never)
   if (error) { logger.warn('Final scoring answer submission failed', { cause: error }); return mapError(error) }

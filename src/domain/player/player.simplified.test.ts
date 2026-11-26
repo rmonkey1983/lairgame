@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getSimplifiedMissionKind } from './player.simplified-mission'
 import { hasTableTheoryChanged, type TableTheoryEntry } from './player.table-theory'
 
-const entry = (overrides: Partial<TableTheoryEntry>): TableTheoryEntry => ({ id: 'id', gameId: 'game', gameTableId: 'table', tableNumber: 1, checkpoint: 'CHECKPOINT_1', revision: 1, phase: 'discovery', suspectedPlayerId: 'p1', suspectedPlayerName: 'A', confidence: 'LOW', reason: 'motivo', createdAt: 'now', ...overrides })
+const entry = (overrides: Partial<TableTheoryEntry>): TableTheoryEntry => ({ id: 'id', gameId: 'game', gameTableId: 'table', tableNumber: 1, checkpoint: 'CHECKPOINT_1', revision: 1, phase: 'discovery', suspectedPlayerId: 'p1', suspectedPlayerName: 'A', confidence: 'LOW', reason: 'motivo', centralLieId: null, centralLieLabel: null, evidenceIds: [], createdAt: 'now', ...overrides })
 
 describe('simplified player adapters', () => {
   it('maps legacy mission types without creating a new mission engine', () => {

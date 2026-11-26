@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { calculateTableScores, DEFAULT_TABLE_SCORING_WEIGHTS, type TableScoringAnswer, type TableScoringInput, type TableScoringParticipant } from './table-scoring'
+import { calculateTableScores, DEFAULT_TABLE_SCORING_WEIGHTS, TABLE_COMPETITION_V1, type TableScoringInput, type TableScoringParticipant, type TableScoringTheory, type TableScoringVote } from './table-scoring'
 
 const truth = Object.freeze({ liarPlayerId: 'liar', centralLieId: 'lie-open', canonicalEvidenceIds: Object.freeze(['evidence-a', 'evidence-b']) })
 
@@ -8,125 +8,131 @@ const participants: readonly TableScoringParticipant[] = Object.freeze([
   { playerId: 'liar', tableId: 'table-a', role: 'liar' },
   { playerId: 'accomplice', tableId: 'table-a', role: 'accomplice' },
   { playerId: 'investigator-a', tableId: 'table-a', role: 'investigator' },
+  { playerId: 'investigator-a2', tableId: 'table-a', role: 'investigator' },
   { playerId: 'scapegoat', tableId: 'table-b', role: 'scapegoat' },
   { playerId: 'investigator-b', tableId: 'table-b', role: 'investigator' },
   { playerId: 'investigator-c', tableId: 'table-c', role: 'investigator' },
 ])
 
-const answer = (playerId: string, overrides: Partial<Omit<TableScoringAnswer, 'playerId'>> = {}): TableScoringAnswer => ({
-  playerId,
-  votedLiarPlayerId: 'liar',
-  identifiedCentralLieId: 'lie-open',
-  identifiedEvidenceIds: ['evidence-a', 'evidence-b'],
-  ...overrides,
-})
+const vote = (playerId: string, votedLiarPlayerId: string | null = 'liar'): TableScoringVote => ({ playerId, votedLiarPlayerId })
+const theory = (tableId: string, overrides: Partial<Omit<TableScoringTheory, 'tableId'>> = {}): TableScoringTheory => ({ tableId, centralLieId: 'lie-open', evidenceIds: ['evidence-a', 'evidence-b'], ...overrides })
+const allVotes = ['investigator-a', 'investigator-a2', 'scapegoat', 'investigator-b', 'investigator-c'].map((id) => vote(id))
+const allTheories = ['table-a', 'table-b', 'table-c'].map((id) => theory(id))
 
-const input = (answers: readonly TableScoringAnswer[], overrides: Partial<TableScoringInput> = {}): TableScoringInput => ({
+const input = (overrides: Partial<TableScoringInput> = {}): TableScoringInput => ({
   truth,
   tableIds: ['table-a', 'table-b', 'table-c'],
   participants,
-  answers,
+  votes: allVotes,
+  tableTheories: allTheories,
   ...overrides,
 })
 
-describe('table scoring v1', () => {
-  it('awards 100 points to a completely correct eligible player and normalizes each table', () => {
-    const result = calculateTableScores(input([answer('investigator-a'), answer('scapegoat'), answer('investigator-b'), answer('investigator-c')]))
+const table = (result: ReturnType<typeof calculateTableScores>, tableId: string) => result.tables.find((entry) => entry.tableId === tableId)
 
-    expect(result.individualScores).toHaveLength(4)
-    expect(result.individualScores.every((score) => score.total === 100)).toBe(true)
-    expect(result.tables.every((table) => table.normalizedScore === 100)).toBe(true)
-    expect(result.ranking.map((entry) => entry.tableId)).toEqual(['table-a', 'table-b', 'table-c'])
+describe('table competition v1', () => {
+  it('awards 100 to a table with every vote right and a complete Table Theory #2', () => {
+    const result = calculateTableScores(input())
+
+    expect(result.contractVersion).toBe(TABLE_COMPETITION_V1)
+    expect(result.tables.every((entry) => entry.score === 100)).toBe(true)
   })
 
-  it('scores a missing or incorrect liar identification at zero for that component', () => {
-    const result = calculateTableScores(input([answer('investigator-a', { votedLiarPlayerId: 'investigator-b' })]))
+  it('matches the Game Design example: 2 of 4 votes, right lie, two valid proofs = 65', () => {
+    const four: TableScoringParticipant[] = [
+      { playerId: 'liar', tableId: 'A', role: 'liar' }, { playerId: 'accomplice', tableId: 'A', role: 'accomplice' }, { playerId: 'scapegoat', tableId: 'B', role: 'scapegoat' },
+      ...['a1', 'a2', 'a3', 'a4'].map((playerId) => ({ playerId, tableId: 'A', role: 'investigator' as const })),
+    ]
+    const result = calculateTableScores({ truth, tableIds: ['A', 'B'], participants: four, votes: [vote('a1'), vote('a2'), vote('a3', 'a4'), vote('a4', 'a1')], tableTheories: [theory('A')] })
 
-    expect(result.individualScores[0]).toMatchObject({ liarIdentification: 0, centralLie: 20, canonicalEvidence: 10, total: 30 })
+    expect(table(result, 'A')).toMatchObject({ eligibleInvestigatorCount: 4, correctVotes: 2, accuracy: 35, theory: 20, evidence: 10, score: 65 })
   })
 
-  it('scores a correct central lie even when the liar is wrong', () => {
-    const result = calculateTableScores(input([answer('investigator-a', { votedLiarPlayerId: 'wrong-player' })]))
+  it('takes the central lie and the evidence from the table theory, not from individual answers', () => {
+    const result = calculateTableScores(input({ tableTheories: [theory('table-a', { centralLieId: 'lie-wrong', evidenceIds: ['evidence-a'] })] }))
 
-    expect(result.individualScores[0]).toMatchObject({ liarIdentification: 0, centralLie: 20, total: 30 })
+    expect(table(result, 'table-a')).toMatchObject({ accuracy: 70, theory: 0, evidence: 5, score: 75 })
+    expect(table(result, 'table-b')).toMatchObject({ theory: 0, evidence: 0, score: 70 })
   })
 
-  it('awards evidence points only for distinct canonical evidence', () => {
-    const one = calculateTableScores(input([answer('investigator-a', { identifiedEvidenceIds: ['evidence-a'] })]))
-    const invalid = calculateTableScores(input([answer('investigator-a', { identifiedEvidenceIds: ['not-canonical', 'evidence-a'] })]))
+  it('awards evidence only for distinct canonical pieces, at most two', () => {
+    const result = calculateTableScores(input({ tableTheories: [theory('table-a', { evidenceIds: ['not-canonical', 'evidence-b'] })] }))
 
-    expect(one.individualScores[0]).toMatchObject({ canonicalEvidence: 5, total: 95 })
-    expect(invalid.individualScores[0]).toMatchObject({ canonicalEvidence: 5, total: 95 })
+    expect(table(result, 'table-a')?.evidence).toBe(5)
+    expect(() => calculateTableScores(input({ tableTheories: [theory('table-a', { evidenceIds: ['evidence-a', 'evidence-a'] })] }))).toThrow('THEORY_EVIDENCE_INVALID')
+    expect(() => calculateTableScores(input({ tableTheories: [theory('table-a', { evidenceIds: ['evidence-a', 'evidence-b', 'x'] })] }))).toThrow('THEORY_EVIDENCE_INVALID')
   })
 
-  it('excludes liar and accomplice, but counts the scapegoat as an eligible investigator', () => {
-    const result = calculateTableScores(input([answer('liar'), answer('accomplice'), answer('scapegoat')]))
+  it('excludes liar and accomplice votes and counts the scapegoat as an investigator', () => {
+    const result = calculateTableScores(input({ votes: [vote('liar', 'investigator-a'), vote('accomplice'), vote('investigator-a'), vote('scapegoat')] }))
 
-    expect(result.individualScores.map((score) => score.playerId)).toEqual(['investigator-a', 'investigator-b', 'investigator-c', 'scapegoat'])
-    expect(result.tables.find((table) => table.tableId === 'table-a')).toMatchObject({ eligibleInvestigatorCount: 1, normalizedScore: 0, competitive: true })
-    expect(result.tables.find((table) => table.tableId === 'table-b')).toMatchObject({ eligibleInvestigatorCount: 2, normalizedScore: 50, competitive: true })
+    expect(table(result, 'table-a')).toMatchObject({ eligibleInvestigatorCount: 2, correctVotes: 1, accuracy: 35 })
+    expect(table(result, 'table-b')).toMatchObject({ eligibleInvestigatorCount: 2, correctVotes: 1, accuracy: 35 })
   })
 
-  it('marks an empty eligible table as non-competitive', () => {
-    const result = calculateTableScores(input([answer('investigator-a')], { tableIds: ['table-a', 'table-b', 'table-c', 'table-empty'] }))
+  it('counts a missing vote as zero without shrinking the denominator', () => {
+    const result = calculateTableScores(input({ votes: [vote('investigator-a')] }))
 
-    expect(result.tables.find((table) => table.tableId === 'table-empty')).toEqual({ tableId: 'table-empty', eligibleInvestigatorCount: 0, totalPoints: 0, normalizedScore: null, competitive: false })
+    expect(table(result, 'table-a')).toMatchObject({ eligibleInvestigatorCount: 2, correctVotes: 1, accuracy: 35 })
+  })
+
+  it('marks a table without eligible investigators as non-competitive', () => {
+    const result = calculateTableScores(input({ tableIds: ['table-a', 'table-b', 'table-c', 'table-empty'] }))
+
+    expect(table(result, 'table-empty')).toMatchObject({ eligibleInvestigatorCount: 0, score: null, competitive: false })
     expect(result.ranking.some((entry) => entry.tableId === 'table-empty')).toBe(false)
   })
 
-  it('treats a missing vote as zero instead of inventing an answer', () => {
-    const result = calculateTableScores(input([]))
-
-    expect(result.individualScores.every((score) => score.total === 0)).toBe(true)
-    expect(result.tables.find((table) => table.tableId === 'table-a')?.normalizedScore).toBe(0)
-  })
-
-  it('rejects incomplete or structurally unsafe input', () => {
-    expect(() => calculateTableScores(input([], { truth: { ...truth, liarPlayerId: '' } }))).toThrow('TRUTH_REQUIRED')
-    expect(() => calculateTableScores(input([], { participants: [{ playerId: 'only', tableId: 'table-a', role: 'investigator' }] }))).toThrow('ROLE_COUNT_LIAR_INVALID')
-    expect(() => calculateTableScores(input([answer('unknown')]))).toThrow('ANSWER_PLAYER_UNKNOWN')
-  })
-
-  it('assigns deterministic tied ranks without using response speed', () => {
-    const result = calculateTableScores(input([answer('investigator-a'), answer('scapegoat'), answer('investigator-b'), answer('investigator-c')]))
+  it('shares ranks on equal scores (1, 1, 3) without using speed or confidence', () => {
+    const result = calculateTableScores(input({ tableTheories: [theory('table-a'), theory('table-b'), theory('table-c', { centralLieId: null })] }))
 
     expect(result.ranking).toEqual([
-      { tableId: 'table-a', rank: 1, tieGroup: 1, normalizedScore: 100 },
-      { tableId: 'table-b', rank: 1, tieGroup: 1, normalizedScore: 100 },
-      { tableId: 'table-c', rank: 1, tieGroup: 1, normalizedScore: 100 },
+      { tableId: 'table-a', rank: 1, score: 100 },
+      { tableId: 'table-b', rank: 1, score: 100 },
+      { tableId: 'table-c', rank: 3, score: 80 },
     ])
   })
 
-  it('is independent of input order and does not mutate caller-owned arrays', () => {
-    const ordered = [answer('investigator-c'), answer('investigator-a'), answer('investigator-b')]
-    const snapshot = structuredClone(ordered)
-    const first = calculateTableScores(input(ordered))
-    const reversed = calculateTableScores(input([...ordered].reverse(), { participants: [...participants].reverse(), tableIds: ['table-c', 'table-a', 'table-b'] }))
+  it('rejects self-votes and structurally unsafe input', () => {
+    expect(() => calculateTableScores(input({ votes: [vote('investigator-a', 'investigator-a')] }))).toThrow('SELF_VOTE_NOT_ALLOWED')
+    expect(() => calculateTableScores(input({ truth: { ...truth, liarPlayerId: '' } }))).toThrow('TRUTH_REQUIRED')
+    expect(() => calculateTableScores(input({ participants: [{ playerId: 'only', tableId: 'table-a', role: 'investigator' }] }))).toThrow('ROLE_COUNT_LIAR_INVALID')
+    expect(() => calculateTableScores(input({ votes: [vote('unknown')] }))).toThrow('VOTE_PLAYER_UNKNOWN')
+    expect(() => calculateTableScores(input({ tableTheories: [theory('table-x')] }))).toThrow('THEORY_TABLE_INVALID')
+  })
 
-    expect(ordered).toEqual(snapshot)
+  it('is independent of input order and does not mutate caller-owned arrays', () => {
+    const votes = [vote('investigator-c'), vote('investigator-a', 'scapegoat'), vote('investigator-b')]
+    const snapshot = structuredClone(votes)
+    const first = calculateTableScores(input({ votes }))
+    const reversed = calculateTableScores(input({ votes: [...votes].reverse(), participants: [...participants].reverse(), tableIds: ['table-c', 'table-a', 'table-b'], tableTheories: [...allTheories].reverse() }))
+
+    expect(votes).toEqual(snapshot)
     expect(reversed).toEqual(first)
   })
 
   it('simulates five tables and thirty participants without headcount advantage', () => {
-    const simulatedParticipants: TableScoringParticipant[] = []
+    const simulated: TableScoringParticipant[] = []
     for (let index = 0; index < 30; index += 1) {
-      const tableId = `table-${Math.floor(index / 6) + 1}`
       const role = index === 0 ? 'liar' : index === 1 ? 'accomplice' : index === 6 ? 'scapegoat' : 'investigator'
-      simulatedParticipants.push({ playerId: `player-${String(index + 1).padStart(2, '0')}`, tableId, role })
+      simulated.push({ playerId: `player-${String(index + 1).padStart(2, '0')}`, tableId: `table-${Math.floor(index / 6) + 1}`, role })
     }
-    const allCorrect = simulatedParticipants.filter((participant) => participant.role === 'investigator' || participant.role === 'scapegoat').map((participant) => answer(participant.playerId, { votedLiarPlayerId: 'player-01' }))
-    const result = calculateTableScores({ truth: { liarPlayerId: 'player-01', centralLieId: 'lie-open', canonicalEvidenceIds: ['evidence-a', 'evidence-b'] }, tableIds: ['table-1', 'table-2', 'table-3', 'table-4', 'table-5'], participants: simulatedParticipants, answers: allCorrect })
+    const tableIds = ['table-1', 'table-2', 'table-3', 'table-4', 'table-5']
+    const result = calculateTableScores({
+      truth: { liarPlayerId: 'player-01', centralLieId: 'lie-open', canonicalEvidenceIds: ['evidence-a', 'evidence-b'] },
+      tableIds,
+      participants: simulated,
+      votes: simulated.filter((participant) => participant.role === 'investigator' || participant.role === 'scapegoat').map((participant) => vote(participant.playerId, 'player-01')),
+      tableTheories: tableIds.map((id) => theory(id)),
+    })
 
-    expect(result.tables).toHaveLength(5)
-    expect(result.tables.every((table) => table.competitive && table.normalizedScore === 100)).toBe(true)
-    expect(result.individualScores).toHaveLength(28)
-    expect(Math.max(...result.tables.map((table) => table.normalizedScore ?? 0))).toBeLessThanOrEqual(100)
+    expect(result.tables.every((entry) => entry.competitive && entry.score === 100)).toBe(true)
+    expect(table(result, 'table-1')?.eligibleInvestigatorCount).toBe(4)
+    expect(table(result, 'table-2')?.eligibleInvestigatorCount).toBe(6)
   })
 
   it('keeps the configured weights bounded to a 100 point maximum', () => {
-    const result = calculateTableScores(input([answer('investigator-a')], { weights: DEFAULT_TABLE_SCORING_WEIGHTS }))
-
-    expect(result.weights).toEqual(DEFAULT_TABLE_SCORING_WEIGHTS)
-    expect(result.individualScores[0]?.total).toBeLessThanOrEqual(100)
+    expect(calculateTableScores(input({ weights: DEFAULT_TABLE_SCORING_WEIGHTS })).weights).toEqual(DEFAULT_TABLE_SCORING_WEIGHTS)
+    expect(() => calculateTableScores(input({ weights: { liarIdentification: 80, centralLie: 20, canonicalEvidence: 10 } }))).toThrow('WEIGHTS_MUST_SUM_TO_100')
   })
 })

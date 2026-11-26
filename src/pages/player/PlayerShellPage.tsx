@@ -9,11 +9,10 @@ import { loadMyFinalVote, loadMyFinalVoteCandidates, submitMyFinalVote, type Pla
 import { loadMyFinalScoringAnswer, loadMyFinalScoringOptions, loadMyTableScoringResults, submitMyFinalScoringAnswer, type PlayerFinalScoringAnswer, type PlayerFinalScoringOptions, type PlayerTableScoringResult } from '../../domain/player/player.final-scoring'
 import PlayerEvidencePanel from './PlayerEvidencePanel'
 import PlayerFinalVotePanel from './PlayerFinalVotePanel'
-import PlayerFinalScoringPanel from './PlayerFinalScoringPanel'
 import PlayerRevealPanel from './PlayerRevealPanel'
 import { loadMyFinalReveal, loadMySimplifiedRevealAggregates, loadMySimplifiedRevealKeyEvidence, type PlayerFinalReveal, type PlayerRevealAggregates, type PlayerRevealKeyEvidence } from '../../domain/player/player.reveal'
 import { getSimplifiedMissionLabel } from '../../domain/player/player.simplified-mission'
-import { loadMyTableTheory, loadMyTableTheoryCandidates, submitMyTableTheory, type TableTheoryCandidate, type TableTheoryConfidence, type TableTheoryEntry } from '../../domain/player/player.table-theory'
+import { loadMyTableTheory, loadMyTableTheoryCandidates, loadMyTableTheoryOptions, submitMyTableTheory, type TableTheoryCandidate, type TableTheoryConfidence, type TableTheoryEntry, type TableTheoryOptions } from '../../domain/player/player.table-theory'
 import { loadMyPlayerFeedback, saveMyPlayerFeedback, type PlayerFeedback, type PlayerFeedbackInput } from '../../domain/player/player.feedback'
 import PlayerTableTheoryPanel from './PlayerTableTheoryPanel'
 import PlayerFeedbackPanel from './PlayerFeedbackPanel'
@@ -56,12 +55,6 @@ export default function PlayerShellPage() {
   const [selectedFinalVoteConfidence, setSelectedFinalVoteConfidence] = useState<PlayerFinalVote['confidence']>(null)
   const [finalScoringOptions, setFinalScoringOptions] = useState<PlayerFinalScoringOptions | null>(null)
   const [finalScoringAnswer, setFinalScoringAnswer] = useState<PlayerFinalScoringAnswer | null>(null)
-  const [selectedScoringLiarId, setSelectedScoringLiarId] = useState<string | null>(null)
-  const [selectedScoringCentralLieId, setSelectedScoringCentralLieId] = useState<string | null>(null)
-  const [selectedScoringEvidenceIds, setSelectedScoringEvidenceIds] = useState<string[]>([])
-  const [selectedScoringConfidence, setSelectedScoringConfidence] = useState<PlayerFinalScoringAnswer['confidence']>(null)
-  const [finalScoringLoading, setFinalScoringLoading] = useState(true)
-  const [finalScoringSubmitting, setFinalScoringSubmitting] = useState(false)
   const [finalScoringError, setFinalScoringError] = useState<string | null>(null)
   const [reveal, setReveal] = useState<PlayerFinalReveal | null>(null)
   const [revealError, setRevealError] = useState<string | null>(null)
@@ -73,6 +66,9 @@ export default function PlayerShellPage() {
   const [tableTheoryPlayer, setTableTheoryPlayer] = useState('')
   const [tableTheoryConfidence, setTableTheoryConfidence] = useState<TableTheoryConfidence>('MEDIUM')
   const [tableTheoryReason, setTableTheoryReason] = useState('')
+  const [tableTheoryOptions, setTableTheoryOptions] = useState<TableTheoryOptions | null>(null)
+  const [tableTheoryCentralLie, setTableTheoryCentralLie] = useState<string | null>(null)
+  const [tableTheoryEvidence, setTableTheoryEvidence] = useState<string[]>([])
   const [tableTheorySubmitting, setTableTheorySubmitting] = useState(false)
   const [tableTheoryError, setTableTheoryError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<PlayerFeedback | null>(null)
@@ -95,7 +91,8 @@ export default function PlayerShellPage() {
 
   // Unsent choices survive background refetches; the server snapshot only seeds untouched fields.
   const finalVoteDirty = useRef(false)
-  const finalScoringDirty = useRef(false)
+  // The individual scoring answer mirrors the final vote (suspect + confidence); this guards one catch-up sync per vote.
+  const finalScoringSync = useRef<string | null>(null)
 
   const returnToJoin = useCallback(() => {
     setState(null)
@@ -110,10 +107,6 @@ export default function PlayerShellPage() {
     setSelectedFinalVoteConfidence(null)
     setFinalScoringOptions(null)
     setFinalScoringAnswer(null)
-    setSelectedScoringLiarId(null)
-    setSelectedScoringCentralLieId(null)
-    setSelectedScoringEvidenceIds([])
-    setSelectedScoringConfidence(null)
     setFinalScoringError(null)
     setReveal(null)
     setRevealError(null)
@@ -122,6 +115,9 @@ export default function PlayerShellPage() {
     setTableScoringResults([])
     setTableTheoryEntries([])
     setTableTheoryCandidates([])
+    setTableTheoryOptions(null)
+    setTableTheoryCentralLie(null)
+    setTableTheoryEvidence([])
     setFeedback(null)
     setFeedbackError(null)
     setFeedbackOpen(false)
@@ -133,7 +129,7 @@ export default function PlayerShellPage() {
     setCoveredPhase(null)
     setRevealOpen(false)
     finalVoteDirty.current = false
-    finalScoringDirty.current = false
+    finalScoringSync.current = null
     navigate(`/play/${gameCode}`, { replace: true })
   }, [gameCode, navigate])
 
@@ -209,20 +205,11 @@ export default function PlayerShellPage() {
 
   const refetchFinalScoring = useCallback(() => {
     if (!gameCode || state?.narrative_phase !== 'final_vote') return
-    if (!finalScoringDirty.current) setFinalScoringError(null)
     void Promise.all([loadMyFinalScoringOptions(gameCode), loadMyFinalScoringAnswer(gameCode)]).then(([optionsResult, answerResult]) => {
-      if (!optionsResult.ok) { setFinalScoringError(optionsResult.error.userMessage); setFinalScoringLoading(false); return }
-      if (!answerResult.ok) { setFinalScoringError(answerResult.error.userMessage); setFinalScoringLoading(false); return }
+      if (!optionsResult.ok) { setFinalScoringError(optionsResult.error.userMessage); return }
+      if (!answerResult.ok) { setFinalScoringError(answerResult.error.userMessage); return }
       setFinalScoringOptions(optionsResult.value)
       setFinalScoringAnswer(answerResult.value)
-      if (answerResult.value) finalScoringDirty.current = false
-      if (!finalScoringDirty.current) {
-        setSelectedScoringLiarId(answerResult.value?.votedLiarPlayerId ?? null)
-        setSelectedScoringCentralLieId(answerResult.value?.centralLieId ?? null)
-        setSelectedScoringEvidenceIds([...(answerResult.value?.evidenceIds ?? [])])
-        setSelectedScoringConfidence(answerResult.value?.confidence ?? null)
-      }
-      setFinalScoringLoading(false)
     })
   }, [gameCode, state?.narrative_phase])
 
@@ -241,9 +228,10 @@ export default function PlayerShellPage() {
   const hasState = state !== null
   const refetchTableTheory = useCallback(() => {
     if (!gameCode || !hasState) return
-    void Promise.all([loadMyTableTheory(gameCode), loadMyTableTheoryCandidates(gameCode)]).then(([theory, candidates]) => {
+    void Promise.all([loadMyTableTheory(gameCode), loadMyTableTheoryCandidates(gameCode), loadMyTableTheoryOptions(gameCode)]).then(([theory, candidates, options]) => {
       if (theory.ok) setTableTheoryEntries(theory.value)
       if (candidates.ok) setTableTheoryCandidates(candidates.value)
+      if (options.ok) setTableTheoryOptions(options.value)
       if (!theory.ok) setTableTheoryError(theory.error.userMessage)
     })
   }, [gameCode, hasState])
@@ -261,9 +249,10 @@ export default function PlayerShellPage() {
 
   async function handleTableTheorySubmit() {
     if (!gameCode || !tableTheoryCheckpoint || tableTheorySubmitting || !tableTheoryPlayer || !tableTheoryReason.trim()) return
+    if (tableTheoryCheckpoint === 'CHECKPOINT_2' && !tableTheoryCentralLie) return
     setTableTheorySubmitting(true)
     setTableTheoryError(null)
-    const result = await submitMyTableTheory(gameCode, { checkpoint: tableTheoryCheckpoint, suspectedPlayerId: tableTheoryPlayer, confidence: tableTheoryConfidence, reason: tableTheoryReason })
+    const result = await submitMyTableTheory(gameCode, { checkpoint: tableTheoryCheckpoint, suspectedPlayerId: tableTheoryPlayer, confidence: tableTheoryConfidence, reason: tableTheoryReason, centralLieId: tableTheoryCentralLie, evidenceIds: tableTheoryEvidence })
     if (result.ok) {
       setTableTheoryEntries((current) => [...current.filter((entry) => entry.id !== result.value.id), { ...result.value, tableNumber: state?.table_number ?? 0, suspectedPlayerName: tableTheoryCandidates.find((candidate) => candidate.playerId === result.value.suspectedPlayerId)?.displayName ?? '' }])
       setTableTheoryReason('')
@@ -290,9 +279,29 @@ export default function PlayerShellPage() {
     setMissionAckPending(false)
   }
 
+  const scoringRequired = finalScoringOptions?.required === true && !finalScoringOptions.locked
+  const scoringInSync = !scoringRequired || (finalScoringAnswer?.votedLiarPlayerId === finalVote?.target_player_id && finalScoringAnswer?.confidence === finalVote?.confidence)
+
+  // Table competition V1: the scored individual answer is the final vote itself (suspect + confidence).
+  const syncFinalScoring = useCallback(async (targetPlayerId: string, confidence: NonNullable<PlayerFinalVote['confidence']>) => {
+    if (!gameCode) return
+    finalScoringSync.current = `${targetPlayerId}:${confidence}`
+    setFinalScoringError(null)
+    const result = await submitMyFinalScoringAnswer(gameCode, targetPlayerId, null, [], confidence)
+    if (!result.ok) { setFinalScoringError(result.error.userMessage); return }
+    const answer = await loadMyFinalScoringAnswer(gameCode)
+    if (answer.ok) setFinalScoringAnswer(answer.value)
+  }, [gameCode])
+
+  useEffect(() => {
+    if (!finalVote?.confidence || scoringInSync || finalVoteSubmitting) return
+    if (finalScoringSync.current === `${finalVote.target_player_id}:${finalVote.confidence}`) return
+    void syncFinalScoring(finalVote.target_player_id, finalVote.confidence)
+  }, [finalVote, finalVoteSubmitting, scoringInSync, syncFinalScoring])
+
   async function handleFinalVoteSubmit() {
     if (!gameCode || !selectedFinalVoteTarget || !selectedFinalVoteConfidence || finalVoteSubmitting) return
-    if (finalVote && finalVote.target_player_id === selectedFinalVoteTarget && finalVote.confidence === selectedFinalVoteConfidence) return
+    if (finalVote && finalVote.target_player_id === selectedFinalVoteTarget && finalVote.confidence === selectedFinalVoteConfidence && scoringInSync) return
     setFinalVoteSubmitting(true)
     setFinalVoteError(null)
     const result = await submitMyFinalVote(gameCode, selectedFinalVoteTarget, selectedFinalVoteConfidence)
@@ -301,27 +310,10 @@ export default function PlayerShellPage() {
       setFinalVote(result.value)
       setSelectedFinalVoteConfidence(result.value.confidence)
       buzz(80)
+      if (scoringRequired && result.value.confidence) await syncFinalScoring(result.value.target_player_id, result.value.confidence)
     }
     else setFinalVoteError(result.error.userMessage)
     setFinalVoteSubmitting(false)
-  }
-
-  // The reconstruction starts from the name just voted; the Player can still change it.
-  const votedLiarId = finalScoringOptions?.liarChoices.some((choice) => choice.id === finalVote?.target_player_id) ? finalVote!.target_player_id : null
-  const scoringLiarId = selectedScoringLiarId ?? (finalScoringAnswer ? null : votedLiarId)
-
-  async function handleFinalScoringSubmit() {
-    if (!gameCode || !scoringLiarId || !selectedScoringCentralLieId || !selectedScoringConfidence || finalScoringSubmitting || finalScoringAnswer) return
-    setFinalScoringSubmitting(true)
-    setFinalScoringError(null)
-    const result = await submitMyFinalScoringAnswer(gameCode, scoringLiarId, selectedScoringCentralLieId, selectedScoringEvidenceIds, selectedScoringConfidence)
-    if (!result.ok) setFinalScoringError(result.error.userMessage)
-    else {
-      finalScoringDirty.current = false
-      const answer = await loadMyFinalScoringAnswer(gameCode)
-      if (answer.ok) setFinalScoringAnswer(answer.value)
-    }
-    setFinalScoringSubmitting(false)
   }
 
   useEffect(() => {
@@ -410,12 +402,12 @@ export default function PlayerShellPage() {
   } as const
   const phasePresentationValue = phasePresentation[state?.narrative_phase as keyof typeof phasePresentation] ?? phasePresentation.lobby
 
-  const theoryPanel = theoryAvailable && tableTheoryCheckpoint && !newEvidence ? <PlayerTableTheoryPanel checkpoint={tableTheoryCheckpoint} entries={tableTheoryEntries} candidates={tableTheoryCandidatesWithAvatars} selectedPlayerId={tableTheoryPlayer} confidence={tableTheoryConfidence} reason={tableTheoryReason} submitting={tableTheorySubmitting} error={tableTheoryError} onPlayer={setTableTheoryPlayer} onConfidence={setTableTheoryConfidence} onReason={setTableTheoryReason} onSubmit={() => void handleTableTheorySubmit()} /> : null
+  const theoryPanel = theoryAvailable && tableTheoryCheckpoint && !newEvidence ? <PlayerTableTheoryPanel checkpoint={tableTheoryCheckpoint} entries={tableTheoryEntries} candidates={tableTheoryCandidatesWithAvatars} selectedPlayerId={tableTheoryPlayer} confidence={tableTheoryConfidence} reason={tableTheoryReason} submitting={tableTheorySubmitting} error={tableTheoryError} onPlayer={setTableTheoryPlayer} onConfidence={setTableTheoryConfidence} onReason={setTableTheoryReason} options={tableTheoryOptions} selectedCentralLieId={tableTheoryCentralLie} selectedEvidenceIds={tableTheoryEvidence} onCentralLie={setTableTheoryCentralLie} onEvidence={(id) => setTableTheoryEvidence((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length < 2 ? [...current, id] : current)} onSubmit={() => void handleTableTheorySubmit()} /> : null
 
   function renderContent() {
     if (!state) return null
     if (newEvidence) return <section className="player-evidence-moment" aria-labelledby="new-evidence-title"><h2 id="new-evidence-title">{newEvidence.presentationKind === 'PROMPT' ? 'Parlatene insieme.' : 'Leggete attentamente.'}</h2><article className="player-evidence-card player-evidence-card-current"><div className="player-evidence-card-heading"><LineIcon type="evidence" weight="duotone" /><span>{newEvidence.presentationKind === 'PROMPT' ? 'Spunto di confronto' : newEvidence.presentationKind === 'DOUBT' ? 'Dubbio' : 'Indizio'}</span></div><p className="player-evidence-text">{newEvidence.text}</p><small>Parlatene con il vostro tavolo.</small></article></section>
-    if (state.narrative_phase === 'final_vote') return <><PlayerFinalVotePanel candidates={finalVoteCandidatesWithAvatars} selectedTargetId={selectedFinalVoteTarget} confidence={selectedFinalVoteConfidence} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError} onSelect={(id) => { finalVoteDirty.current = true; setSelectedFinalVoteTarget(id) }} onConfidence={(value) => { finalVoteDirty.current = true; setSelectedFinalVoteConfidence(value) }} onSubmit={() => void handleFinalVoteSubmit()} />{finalVote && <PlayerFinalScoringPanel options={finalScoringOptions} answer={finalScoringAnswer} selectedLiarId={scoringLiarId} selectedCentralLieId={selectedScoringCentralLieId} selectedEvidenceIds={selectedScoringEvidenceIds} confidence={selectedScoringConfidence} loading={finalScoringLoading} submitting={finalScoringSubmitting} error={finalScoringError} onLiar={(id) => { finalScoringDirty.current = true; setSelectedScoringLiarId(id) }} onCentralLie={(id) => { finalScoringDirty.current = true; setSelectedScoringCentralLieId(id) }} onEvidence={(id) => { finalScoringDirty.current = true; setSelectedScoringEvidenceIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length < 2 ? [...current, id] : current) }} onConfidence={(value) => { finalScoringDirty.current = true; setSelectedScoringConfidence(value) }} onSubmit={() => void handleFinalScoringSubmit()} />}</>
+    if (state.narrative_phase === 'final_vote') return <><PlayerFinalVotePanel candidates={finalVoteCandidatesWithAvatars} selectedTargetId={selectedFinalVoteTarget} confidence={selectedFinalVoteConfidence} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError ?? finalScoringError} onSelect={(id) => { finalVoteDirty.current = true; setSelectedFinalVoteTarget(id) }} onConfidence={(value) => { finalVoteDirty.current = true; setSelectedFinalVoteConfidence(value) }} onSubmit={() => void handleFinalVoteSubmit()} /></>
     if (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') {
       const tiedWinners = tableScoringResults.filter((result) => result.rank === 1).length > 1
       return feedbackOpen ? <PlayerFeedbackPanel key={feedback?.updatedAt ?? 'new'} existing={feedback} submitting={feedbackSubmitting} error={feedbackError} onSubmit={(input) => void handleFeedbackSubmit(input)} /> : reveal ? <RevealGate open={revealOpen} onOpen={() => setRevealOpen(true)}><PlayerRevealPanel reveal={reveal} aggregates={revealAggregates} keyEvidence={revealKeyEvidence} liarAvatarPath={avatarPathFor(reveal.liar_player_id)} />{tableScoringResults.length > 0 && <section className="player-leaderboard" aria-labelledby="leaderboard-title"><div className="player-leaderboard-heading"><div><h2 id="leaderboard-title" className="player-leaderboard-title mt-3 text-3xl font-semibold text-primary">{tiedWinners ? 'Tavoli vincitori' : 'Il tavolo vincitore'}</h2><p className="player-leaderboard-summary">{tiedWinners ? 'Parità: i tavoli condividono la stessa posizione.' : 'Ha ricostruito la verità meglio di tutti.'}</p></div></div><ol className="player-leaderboard-list">{tableScoringResults.map((result) => <li key={result.tableNumber} className={result.rank === 1 ? 'is-winner' : ''}><span className="player-leaderboard-table">Tavolo {result.tableNumber}</span><strong>{result.score ?? '—'} punti</strong><span className="player-leaderboard-rank">Posizione {result.rank ?? '—'}{tableScoringResults.filter((other) => other.rank !== null && other.rank === result.rank).length > 1 ? ', Parità' : result.rank === 1 ? ', Vincitore' : ''}</span></li>)}</ol></section>}</RevealGate> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><h2 id="waiting-title">La rivelazione è in preparazione</h2><p className="player-copy">{revealError ?? 'Attendi il risultato ufficiale della partita.'}</p></section>

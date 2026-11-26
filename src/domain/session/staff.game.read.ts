@@ -107,6 +107,9 @@ export type StaffTableTheory = Readonly<{
   suspected_player_name: string
   confidence: string
   reason: string
+  central_lie_id: string | null
+  central_lie_label: string | null
+  evidence_ids: unknown
   created_at: string
 }>
 
