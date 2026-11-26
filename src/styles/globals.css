@@ -612,3 +612,37 @@ dd { margin: 0; font-weight: 700; text-align: right; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* show: live-show language (Show dal vivo). Glow only on few elements, never on large areas. */
+:root {
+  --show-black: #07070a;
+  --show-red: #ff2b47;
+  --show-orange: #ff8a3d;
+  --show-muted: #9a9aa6;
+  --show-panel: #14141b;
+  --show-line: #26262f;
+  --show-glow: 0 0 18px rgba(255, 43, 71, .55);
+}
+.show-surface { background: var(--show-black); color: #fff; }
+.show-title { font-family: var(--body); font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.show-act { margin: 0; font-size: .78rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--show-red); text-shadow: 0 0 10px var(--show-red); }
+.show-action { display: block; width: 100%; min-height: 54px; padding: .85rem 1rem; border: 0; border-radius: 14px; background: linear-gradient(90deg, var(--show-red), #ff5a3d); color: #fff; font-weight: 800; font-size: 1.05rem; box-shadow: var(--show-glow); }
+.show-action:disabled { background: var(--show-panel); color: var(--show-muted); box-shadow: none; }
+.show-action-secondary { display: block; width: 100%; min-height: 50px; padding: .75rem 1rem; border: 1px solid var(--show-line); border-radius: 14px; background: var(--show-panel); color: #e6e6ef; font-weight: 700; }
+.show-countdown { display: flex; align-items: baseline; gap: .45rem; }
+.show-countdown strong { font-weight: 800; color: var(--show-red); text-shadow: 0 0 18px rgba(255, 43, 71, .7); font-variant-numeric: tabular-nums; line-height: 1; }
+.show-countdown span { font-size: .8rem; color: var(--show-muted); }
+.show-countdown-md strong { font-size: 2.6rem; }
+.show-countdown-xl strong { font-size: clamp(4rem, 9vw, 8rem); }
+.show-countdown.is-overtime strong { font-size: 1.6rem; animation: show-breathe 2.4s ease-in-out infinite; }
+.show-countdown-xl.is-overtime strong { font-size: clamp(2.4rem, 5vw, 4.5rem); }
+@keyframes show-breathe { 50% { opacity: .55; } }
+.show-pulse { display: grid; gap: .3rem; }
+.show-pulse-label { display: flex; justify-content: space-between; gap: .5rem; font-size: .78rem; color: var(--show-muted); }
+.show-pulse-track { display: block; height: 8px; border-radius: 4px; background: #1d1d26; overflow: hidden; }
+.show-pulse-track i { display: block; height: 100%; width: calc(var(--pulse, 0) * 100%); background: linear-gradient(90deg, var(--show-red), var(--show-orange)); box-shadow: 0 0 10px var(--show-red); transition: width .8s ease; }
+.show-nose { display: block; height: 3px; width: calc(var(--nose, 0) * 100%); border-radius: 2px; background: var(--show-red); box-shadow: 0 0 10px var(--show-red); transition: width .9s cubic-bezier(.34, 1.56, .64, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .show-countdown.is-overtime strong { animation: none; }
+  .show-pulse-track i, .show-nose { transition: none; }
+}
