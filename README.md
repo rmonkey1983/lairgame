@@ -15,7 +15,7 @@ Applicazione React/TypeScript implementata con percorsi Player e Regia separati,
 Questa cartella è l’unica applicazione da avviare e sviluppare:
 
 ```bash
-cd /Users/monkeyp_h/Desktop/liar-system
+cd /Users/monkeyp_h/Desktop/Liar-System
 npm run dev
 ```
 
@@ -29,7 +29,7 @@ Usare Node 22.12+ (versione 22), poi `npm ci`. Configurare `.env.local` con `VIT
 - `npm run lint`: controllo codice; esclude output e file generati.
 - `npm run test:run`: suite Vitest.
 - `npm run build`: typecheck e build di produzione.
-- `npx supabase test db --local`: test database con Supabase locale avviato e migrazioni applicate.
+- `npx supabase test db --local`: test database con Supabase locale avviato e migrazioni applicate. Dopo `npx supabase db reset --local` eseguire prima `npm run qa:test02-fixture`: ricrea lo Staff di test, i cinque Player anonimi di TEST02 (quattro al tavolo 1, uno al tavolo 2) e l'authority pubblicata che i test TEST02 si aspettano. Solo Supabase locale; se trova un fixture parziale si ferma e chiede il reset.
 - `npx supabase db lint --local --schema public,private --fail-on error`: controllo funzioni applicative.
 
 `netlify.toml` configura la build e il fallback SPA per i percorsi diretti gestiti da `BrowserRouter`. Nessun deploy viene eseguito da questi controlli.
