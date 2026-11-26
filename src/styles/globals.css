@@ -646,3 +646,26 @@ dd { margin: 0; font-weight: 700; text-align: right; }
   .show-countdown.is-overtime strong { animation: none; }
   .show-pulse-track i, .show-nose { transition: none; }
 }
+
+/* show: room screen as the stage */
+.stage { background: radial-gradient(90% 70% at 50% 0%, #2a0710 0, var(--show-black) 65%); }
+.stage-sound { position: absolute; top: 2vw; right: 2vw; z-index: 4; width: auto; padding-inline: 1.6rem; font-size: clamp(1rem, 1.4vw, 1.4rem); }
+.stage .stage-act { max-width: none; align-content: start; gap: 2.4vw; }
+.stage-act-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 3vw; max-width: 62vw; }
+.stage-act-top .show-act { font-size: clamp(.9rem, 1.2vw, 1.4rem); }
+.stage .stage-act h1 { font-family: var(--body); font-weight: 800; letter-spacing: -.02em; font-size: clamp(2.2rem, min(5.6vw, 11svh), 7rem); margin-top: .4vw; }
+.stage-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15vw, 220px), 1fr)); gap: 1.2vw; max-width: 62vw; }
+.stage-table { padding: 1vw; border: 1px solid var(--show-line); border-radius: 14px; background: #101017; }
+.stage-table .show-pulse-label { font-size: clamp(.85rem, 1.1vw, 1.3rem); color: #e6e6ef; }
+.stage-table .show-pulse-track { height: clamp(8px, .8vw, 14px); }
+.stage-table.is-hot { border-color: var(--show-red); box-shadow: var(--show-glow); }
+.stage-table.is-cold .show-pulse-label span:first-child { color: #6f6f7d; }
+.stage-say { position: absolute; left: 4vw; right: 42vw; bottom: 3vw; margin: 0; font-size: clamp(1.1rem, 1.8vw, 2.2rem); font-style: italic; color: #e6e6ef; text-wrap: balance; }
+@media (max-width: 760px) { .stage-act-top, .stage-board { max-width: none; } .stage-act-top { flex-direction: column; } .stage-say { right: 4vw; } }
+.stage:has(.stage-scene) { background: radial-gradient(90% 70% at 50% 0%, #2a0710 0, var(--show-black) 65%); color: #fff; }
+.stage-scene .liar { color: #1a0a0e; }
+.stage-scene .liar-nose-light { fill: var(--show-red); filter: drop-shadow(0 0 6px var(--show-red)); }
+.show-countdown-xl { flex-direction: column; align-items: flex-end; gap: .2rem; }
+.show-countdown span { white-space: nowrap; }
+.show-countdown-xl span { font-size: clamp(.9rem, 1.2vw, 1.4rem); }
+.stage .stage-act h1 { font-size: clamp(2rem, min(4.2vw, 9svh), 5.5rem); }
