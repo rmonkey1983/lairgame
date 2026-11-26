@@ -7,6 +7,7 @@ import { loadMyPlayerQuickProfile, saveMyPlayerQuickProfile, type PlayerQuickPro
 import { loadMyPlayerAvatars } from '../../domain/player/player.avatar'
 import type { PlayerJoinState } from '../../domain/player/player.join'
 import PlayerAvatarStep from './PlayerAvatarStep'
+import { profileProgress } from './profile-progress'
 import { LineIcon, type PlayerIconName } from './PlayerVisualPrimitives'
 
 type ProfileOption<T extends string> = { value: T; label: string; description: string; icon: PlayerIconName }
@@ -87,8 +88,9 @@ export default function PlayerProfilePage() {
     if (step < steps.length - 1) setStep((value) => value + 1)
   }
 
+  const progress = profileProgress(avatarComplete, step, steps.length)
   return <PageShell title="Come vuoi stare nel gioco?" hideHeading>
-    <PlayerAppShell phase={avatarComplete ? `Profilo, ${step + 1} di ${steps.length}` : 'Profilo, Avatar'} progress={avatarComplete ? `${step + 1}/${steps.length}` : '1/4'} progressPercent={avatarComplete ? ((step + 1) / steps.length) * 100 : 25} phaseMood="phase-profile" className="player-profile-app">
+    <PlayerAppShell phase={progress.label} progress={progress.progress} progressPercent={progress.percent} phaseMood="phase-profile" className="player-profile-app">
       {loading && <p className="mt-8 text-muted" role="status">Caricamento profilo…</p>}
       {!loading && error && !profile.participationLevel && <div className="mt-8"><p className="text-danger" role="alert">{error}</p><Link className="action action-secondary form-action mt-6 w-fit" to={`/play/${gameCode}`}>Torna al join</Link></div>}
       {!loading && joinState && !avatarComplete && <PlayerAvatarStep gameCode={gameCode!} join={joinState} initialAvatarPath={avatarPath} onComplete={(path) => { setAvatarPath(path); setAvatarComplete(true) }} />}
