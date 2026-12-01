@@ -50,6 +50,8 @@ export default function PlayerProfilePage() {
   const [joinState, setJoinState] = useState<PlayerJoinState | null>(null)
   const [avatarPath, setAvatarPath] = useState<string | null>(null)
   const [avatarComplete, setAvatarComplete] = useState(false)
+  // Each question is a new screen: on small phones it must start from the top, not where the last one was scrolled.
+  useEffect(() => { window.scrollTo(0, 0) }, [step, avatarComplete])
 
   useEffect(() => {
     let active = true

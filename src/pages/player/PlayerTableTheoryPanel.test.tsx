@@ -7,6 +7,17 @@ vi.mock('../../domain/player/player.avatar', () => ({ getPlayerAvatarSignedUrl: 
 afterEach(() => cleanup())
 
 describe('PlayerTableTheoryPanel', () => {
+  it('says what is missing while the save button is disabled', () => {
+    const props = { entries: [], candidates: [{ playerId: 'p2', displayName: 'Ada' }], confidence: 'MEDIUM' as const, submitting: false, error: null, onPlayer: vi.fn(), onConfidence: vi.fn(), onReason: vi.fn(), onSubmit: vi.fn() }
+    const first = render(<PlayerTableTheoryPanel checkpoint="CHECKPOINT_1" {...props} selectedPlayerId="p2" reason="" />)
+    expect(screen.getByRole('button', { name: 'Salva teoria' })).toBeDisabled()
+    expect(screen.getByText('Per salvare: scrivete il perché.')).toBeInTheDocument()
+    first.unmount()
+    render(<PlayerTableTheoryPanel checkpoint="CHECKPOINT_1" {...props} selectedPlayerId="p2" reason="la ricevuta" />)
+    expect(screen.getByRole('button', { name: 'Salva teoria' })).toBeEnabled()
+    expect(screen.queryByText(/Per salvare/)).not.toBeInTheDocument()
+  })
+
   it('uses the avatar path on suspected-player cards', async () => {
     render(<PlayerTableTheoryPanel checkpoint="CHECKPOINT_1" entries={[]} candidates={[{ playerId: 'p2', displayName: 'Ada', avatarPath: 'g/p2/avatar.webp' }]} selectedPlayerId="" confidence="MEDIUM" reason="" submitting={false} error={null} onPlayer={vi.fn()} onConfidence={vi.fn()} onReason={vi.fn()} onSubmit={vi.fn()} />)
     await screen.findByText('Ada')

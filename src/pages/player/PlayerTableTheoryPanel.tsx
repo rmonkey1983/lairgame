@@ -32,6 +32,7 @@ export default function PlayerTableTheoryPanel({ checkpoint, entries, candidates
   const evidenceChoices = options?.evidenceChoices ?? []
   const evidenceLabel = (id: string) => evidenceChoices.find((choice) => choice.id === id)?.label ?? id
   const ready = Boolean(selectedPlayerId && reason.trim() && (!finalTheory || selectedCentralLieId))
+  const missing = [!selectedPlayerId && 'scegliete un sospetto', finalTheory && !selectedCentralLieId && 'indicate la menzogna centrale', !reason.trim() && 'scrivete il perché'].filter(Boolean)
   return <section className="player-primary-moment player-table-theory-screen" aria-labelledby={`table-theory-${checkpoint}`}>
     <p className="player-overline">Teoria del tavolo, {finalTheory ? '2 di 2' : '1 di 2'}</p>
     <h2 id={`table-theory-${checkpoint}`}>{finalTheory ? 'La versione del tavolo.' : 'Chi vi convince meno?'}</h2>
@@ -67,6 +68,7 @@ export default function PlayerTableTheoryPanel({ checkpoint, entries, candidates
       </label>
       {error && <p className="text-danger" role="alert">{error}</p>}
       {latest && <p className="player-theory-saved" role="status"><strong>Teoria salvata</strong> {[latest.suspectedPlayerName, confidenceLabels[latest.confidence], latest.reason, latest.centralLieLabel && `menzogna: ${latest.centralLieLabel}`, latest.evidenceIds.length > 0 && `prove: ${latest.evidenceIds.map(evidenceLabel).map(sentence).join('; ')}`].filter(Boolean).map((part) => sentence(String(part))).join(' · ')}</p>}
+      {!ready && !submitting && <p className="player-theory-missing">Per salvare: {missing.join(', ')}.</p>}
       <button className="action" type="button" disabled={submitting || !ready} onClick={onSubmit}>{submitting ? 'Salvataggio…' : latest ? 'Aggiorna teoria' : 'Salva teoria'}</button>
     </div>
   </section>

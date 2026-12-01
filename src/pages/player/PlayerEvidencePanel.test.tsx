@@ -13,6 +13,8 @@ vi.mock('../../infrastructure/brain/player-evidence-delivery.persistence', () =>
 vi.mock('../../infrastructure/brain/player-evidence-realtime', () => ({ createPlayerEvidenceRealtime: realtime }))
 vi.mock('../../infrastructure/brain/player-safe-evidence-content.resolver', () => ({ createPlayerSafeEvidenceContentResolver: () => ({ resolveMine }) }))
 
+// Evidence ids are data for the app, not text for screen readers: read them from the attribute.
+const renderedEvidenceIds = () => [...document.querySelectorAll('[data-evidence-id]')].map((node) => node.getAttribute('data-evidence-id') ?? '')
 const delivery = (id: string, sequence: number, playerId = 'player-a') => ({ id, gameId: 'game-1', playerId, evidenceId: `evidence-${id}`, projectionFingerprint: 'projection', deliveredSequence: sequence, deliveredAt: `2026-09-17T10:0${sequence}:00Z`, fingerprint: 'delivery', immutable: true as const })
 
 beforeEach(() => { resolveMine.mockImplementation(async (_game: string, evidenceId: string) => ({ gameId: 'game-1', playerId: 'player-a', evidenceId, text: `Clue for ${evidenceId}`, contentVersion: 'v1', fingerprint: `fp-${evidenceId}`, immutable: true })); getJoin.mockResolvedValue({ ok: true, value: { player_id: 'player-a' } }); realtime.mockReturnValue({ subscribe: vi.fn(), stop: vi.fn() }) })
@@ -55,7 +57,7 @@ describe('PlayerEvidencePanel', () => {
     listMine.mockResolvedValueOnce([delivery('d2', 2), delivery('d1', 1)])
     render(<PlayerEvidencePanel gameId="game-1" />)
     expect(await screen.findByText('2 indizi raccolti')).toBeInTheDocument()
-    expect(screen.getAllByText(/^evidence-d[12]$/).map((node) => node.textContent)).toEqual(['evidence-d1', 'evidence-d2'])
+    expect(renderedEvidenceIds().filter((id) => /^evidence-d[12]$/.test(id))).toEqual(['evidence-d1', 'evidence-d2'])
     listMine.mockResolvedValueOnce([])
     cleanup()
     render(<PlayerEvidencePanel gameId="game-1" />)
@@ -70,7 +72,7 @@ describe('PlayerEvidencePanel', () => {
     await screen.findByText('1 indizio raccolto')
     receive({ gameId: 'game-1', playerId: 'player-a', deliveryId: 'd2', evidenceId: 'evidence-d2', deliveredSequence: 2, deliveredAt: '2026-09-17T10:02:00Z', eventFingerprint: 'event', immutable: true })
     receive({ gameId: 'game-1', playerId: 'player-a', deliveryId: 'd2', evidenceId: 'evidence-d2', deliveredSequence: 2, deliveredAt: '2026-09-17T10:02:00Z', eventFingerprint: 'event', immutable: true })
-    await waitFor(() => expect(screen.getAllByText('evidence-d2')).toHaveLength(1))
+    await waitFor(() => expect(renderedEvidenceIds().filter((id) => id === 'evidence-d2')).toHaveLength(1))
     window.dispatchEvent(new Event('focus'))
     expect(listMine).toHaveBeenCalledTimes(2)
   })
@@ -78,8 +80,8 @@ describe('PlayerEvidencePanel', () => {
   it('keeps existing evidence visible during a transient load error', async () => {
     listMine.mockResolvedValueOnce([delivery('d1', 1)]).mockRejectedValueOnce(new Error('offline'))
     render(<PlayerEvidencePanel gameId="game-1" />)
-    expect(await screen.findByText('evidence-d1')).toBeInTheDocument()
+    await waitFor(() => expect(renderedEvidenceIds()).toContain('evidence-d1'))
     window.dispatchEvent(new Event('focus'))
-    await waitFor(() => expect(screen.getByText('evidence-d1')).toBeInTheDocument())
+    await waitFor(() => expect(renderedEvidenceIds()).toContain('evidence-d1'))
   })
 })

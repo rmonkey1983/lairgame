@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Liar } from '../../components/common/Liar'
 import { QrCode } from '../../components/common/QrCode'
@@ -11,9 +11,10 @@ import { loadStaffRoomPulse, type StaffRoomPulse } from '../../domain/game/game.
 import { pickNarratorLine } from '../../domain/narrator/narrator.pick'
 import { createStageAudio } from '../../lib/audio/stage-audio'
 import { decideStageNarration } from './stage-narration'
-import { getStaffFinalVoteProgress, getStaffGameOverview, getStaffGameRoles, getStaffTableScoringResults, unveilLiar, type StaffFinalVoteProgress, type StaffGameOverview, type StaffTableScoringResult } from '../../domain/session/staff.game.read'
+import { getStaffFinalVoteProgress, getStaffGameOverview, getStaffGameRoles, getStaffTableScoringResults, getLiarUnveil, unveilLiar, type StaffFinalVoteProgress, type StaffGameOverview, type StaffTableScoringResult } from '../../domain/session/staff.game.read'
 import { subscribeToStaffGameState } from '../../domain/session/staff.game.realtime'
 import { gsap, motionOk, useGSAP } from '../../lib/motion'
+import { textShape } from '../../lib/text-fit'
 
 type SpokenMemory = { keys: Set<string>; lines: Set<string> }
 
@@ -36,11 +37,6 @@ function tableCaption(pulse: number | null, halfway: boolean): string {
   return ''
 }
 
-/** Nicknames go up to 40 characters: the stylesheet needs the shape of the name to keep it on one screen. */
-function nameShape(name: string): CSSProperties {
-  const words = name.trim().split(/\s+/)
-  return { '--longest': Math.max(...words.map((word) => word.length)), '--words': words.length } as CSSProperties
-}
 
 /** Room screen for projector or TV: nothing secret is fetched until the Regia unveils the liar. */
 export default function AdminStagePage() {
@@ -59,6 +55,8 @@ export default function AdminStagePage() {
   const previousPulse = useRef<StaffRoomPulse | null>(null)
   const spoken = useRef<SpokenMemory | null>(null)
 
+  const unveiling = useRef(false)
+  const liarShown = useRef(false)
   const refresh = useCallback(async () => {
     const r = await getStaffGameOverview(gameCode)
     if (!r.ok) { setError(r.error.userMessage); return null }
@@ -66,7 +64,16 @@ export default function AdminStagePage() {
     setOverview(r.value)
     const p = await loadStaffRoomPulse(gameCode)
     if (p.ok) setPulse(p.value)
-    if (r.value.narrative_phase !== 'reveal') { setLiar(null); setUnveilingNow(false); setResults([]) }
+    if (r.value.narrative_phase !== 'reveal') { liarShown.current = false; setLiar(null); setUnveilingNow(false); setResults([]) }
+    // The go lives on the server: a reloaded or reopened room screen shows the Liar again instead of asking twice.
+    if (r.value.narrative_phase === 'reveal' && !liarShown.current && !unveiling.current) {
+      const go = await getLiarUnveil(gameCode)
+      if (go.ok && go.value.unveiledAt) {
+        const roles = await getStaffGameRoles(gameCode)
+        const name = roles.ok ? roles.value.find((player) => player.role === 'liar')?.nickname : null
+        if (name && !unveiling.current) { liarShown.current = true; setLiar(name) }
+      }
+    }
     if (r.value.narrative_phase === 'final_vote') { const v = await getStaffFinalVoteProgress(gameCode); if (v.ok) setVotes(v.value) }
     if (r.value.narrative_phase === 'reveal') { const s = await getStaffTableScoringResults(gameCode); if (s.ok) setResults(s.value) }
     return r.value.id
@@ -86,7 +93,6 @@ export default function AdminStagePage() {
     return () => { active = false; stop(); window.clearInterval(poll) }
   }, [refresh])
 
-  const unveiling = useRef(false)
   const unveil = useCallback(async () => {
     if (unveiling.current) return
     unveiling.current = true
@@ -108,6 +114,7 @@ export default function AdminStagePage() {
         .to(q('.stage-flash'), { opacity: 1, duration: 0.08 }, 5.3)
     }
     setUnveilingNow(false)
+    liarShown.current = true
     setLiar(name)
     unveiling.current = false
   }, [gameCode])
@@ -184,7 +191,7 @@ export default function AdminStagePage() {
         <div className="stage-qr"><QrCode value={joinUrl} label="QR per entrare nella partita" /><p>{joinUrl.replace(/^https?:\/\//, '')}</p></div>
       </section>
         : phase === 'reveal' ? <section className="stage-truth" aria-live="assertive">
-          {liar ? <><p className="stage-line">Il Bugiardo era</p><h1 className="stage-liar" style={nameShape(liar)}>{liar}</h1>{ranked.length > 0 && <ol className="stage-ranking">{ranked.map((row) => <li key={row.table_number} className={row.rank === 1 ? 'is-winner' : ''}><span>{row.rank ?? '-'}</span>Tavolo {row.table_number}<strong>{row.score ?? '-'}</strong><small>punti</small></li>)}</ol>}</>
+          {liar ? <><p className="stage-line">Il Bugiardo era</p><h1 className="stage-liar" style={textShape(liar)}>{liar}</h1>{ranked.length > 0 && <ol className="stage-ranking">{ranked.map((row) => <li key={row.table_number} className={row.rank === 1 ? 'is-winner' : ''}><span>{row.rank ?? '-'}</span>Tavolo {row.table_number}<strong>{row.score ?? '-'}</strong><small>punti</small></li>)}</ol>}</>
             : <div className="stage-question"><h1>Qualcuno vi ha mentito.</h1><button className="action" type="button" disabled={unveilingNow} onClick={() => void unveil()}>Svela il Bugiardo</button></div>}
         </section>
           : <section className="stage-act" key={phase}>

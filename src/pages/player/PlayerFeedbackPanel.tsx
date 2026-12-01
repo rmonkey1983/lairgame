@@ -18,7 +18,7 @@ export default function PlayerFeedbackPanel({ existing, submitting, error, onSub
   return <section className="player-primary-moment feedback" aria-labelledby="feedback-title">
     <h2 id="feedback-title">Com’è andata? Niente bugie.</h2>
     {questions.map(({ label, field, values, low, high }) => <fieldset key={field}><legend>{label}</legend>
-      <div className="score-row">{values.map((value) => <label key={value} className={input[field] === value ? 'is-selected' : ''}><input className="sr-only" type="radio" name={field} checked={input[field] === value} onChange={() => setInput((current) => ({ ...current, [field]: value }))} />{value}</label>)}</div>
+      <div className={values.length > 5 ? 'score-row score-row-wide' : 'score-row'}>{values.map((value) => <label key={value} className={input[field] === value ? 'is-selected' : ''}><input className="sr-only" type="radio" name={field} checked={input[field] === value} onChange={() => setInput((current) => ({ ...current, [field]: value }))} />{value}</label>)}</div>
       <p className="score-ends" aria-hidden="true"><span>{low}</span><span>{high}</span></p>
     </fieldset>)}
     <label className="field" htmlFor="feedback-moment">Il momento che racconterai (facoltativo)
