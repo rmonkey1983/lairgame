@@ -53,6 +53,7 @@ import { BrainRegiaPanel } from "../../components/admin/BrainRegiaPanel";
 import { createBrainPersistence } from "../../infrastructure/brain/brain.persistence";
 import { buildStaffBrainContext } from "../../infrastructure/brain/staff.brain.context";
 import { useLiveBrain } from "../../infrastructure/brain/useLiveBrain";
+import { loadStaffBrainPlayerSignals } from "../../infrastructure/brain/brain.player-signals.persistence";
 import { createConfiguredProductionBrainAIProvider } from "../../infrastructure/brain/brain.ai.provider";
 import { staffSupabaseClient } from "../../lib/supabase/staff-client";
 import { getStaffMissionOutcomes, setStaffMissionOutcome, type MissionOutcome, type StaffGameMission } from "../../domain/session/staff.game.missions";
@@ -61,6 +62,7 @@ import { BblScenarioRuntimePersistenceError, releaseBblScenarioEvidence } from "
 import { RegiaDashboardGrid } from "../../components/admin/RegiaDashboardGrid";
 import { PlayerRecoveryPanel } from "../../components/admin/PlayerRecoveryPanel";
 import { StageAudioControl } from "../../components/admin/StageAudioControl";
+import { attemptsLabel, evidenceReleasedNotice } from "../../components/admin/regia-copy";
 
 const lifecycleLabels: Record<GameLifecycle, string> = {
   draft: "Bozza",
@@ -393,7 +395,7 @@ export default function AdminGamePage() {
     try {
       const release = await releaseBblScenarioEvidence(gameCode);
       await Promise.all([loadOverview(), loadRoster(), loadClues()]);
-      setNotice(`${release.deliveredCount} consegne personali registrate dal comando per la fase ${release.narrativePhase}.`);
+      setNotice(evidenceReleasedNotice(release.deliveredCount));
     } catch (cause) {
       setError(cause instanceof BblScenarioRuntimePersistenceError && cause.code === 'RELEASE_FAILED' ? 'Impossibile rilasciare i frammenti in questa fase.' : 'Impossibile rilasciare i frammenti.');
     } finally {
@@ -451,6 +453,7 @@ export default function AdminGamePage() {
       const profiles = await getStaffPlayerProfiles(overview.code);
       return buildStaffBrainContext(overview, roster, profiles.ok ? profiles.value : []);
     },
+    loadPlayerSignals: () => loadStaffBrainPlayerSignals(staffClient, overview.code),
     aiEnabled: import.meta.env.VITE_BRAIN_AI_ENABLED === "true",
     aiProvider: createConfiguredProductionBrainAIProvider(undefined, async () => (await staffClient.auth.getSession()).data.session?.access_token),
   } : null, [brainPersistence, overview, roster, staffClient]);
@@ -534,14 +537,15 @@ export default function AdminGamePage() {
                 brain={brain}
                 finalVoteProgress={finalVoteProgress}
                 finalScoringProgress={finalScoringProgress}
+                rankingPublished={Boolean(tableScoringResults?.length)}
                 scenarioPending={scenarioPending}
                 onPrepareScenario={() => void handlePrepareScenario()}
                 actions={<>
                   {['discovery', 'comparison', 'pressure', 'deliberation'].includes(overview.narrative_phase) && overview.lifecycle === 'live' && <button className="action action-secondary" type="button" disabled={evidenceReleasePending} onClick={() => void handleReleaseBblEvidence()}>{evidenceReleasePending ? 'Rilascio…' : 'Rilascia frammenti disponibili'}</button>}
-                  {overview.narrative_phase === 'lobby' && roleSelection && <p className="regia-action-note" role="status">{roleSelection.status === 'COMPLETED' ? 'Selezione ruoli completata.' : roleSelection.status === 'BLOCKED' ? 'Nessun candidato disponibile: parla con i Player e riavvia la selezione.' : `Selezione in corso: ${roleSelection.selection_role === 'liar' ? 'Bugiardo' : 'Complice'}, ${roleSelection.attempt_count} tentativi.`}{roleSelection.incomplete_profiles > 0 ? ` ${roleSelection.incomplete_profiles} profili incompleti.` : ''}</p>}
+                  {overview.narrative_phase === 'lobby' && roleSelection && <p className="regia-action-note" role="status">{roleSelection.status === 'COMPLETED' ? 'Selezione ruoli completata.' : roleSelection.status === 'BLOCKED' ? 'Nessun candidato disponibile: parla con i Player e riavvia la selezione.' : `Selezione in corso: ${roleSelection.selection_role === 'liar' ? 'Bugiardo' : 'Complice'}, ${attemptsLabel(roleSelection.attempt_count)}.`}{roleSelection.incomplete_profiles > 0 ? ` ${roleSelection.incomplete_profiles} profili incompleti.` : ''}</p>}
                 </>}
               >
-              {overview.narrative_phase === 'reveal' && <section id="regia-scoring-results" className="regia-command-panel mt-6" aria-labelledby="scoring-publication-title"><header className="regia-command-panel-header"><h2 id="scoring-publication-title">Classifica</h2><span>{finalScoringProgress ? `${finalScoringProgress.submitted}/${finalScoringProgress.eligible}` : '—'}</span></header><p className="regia-phase-note">Pubblicala dopo aver svelato il Bugiardo. Appare sui telefoni e sullo schermo sala.</p>{tableScoringResults?.length ? <div className="regia-published-state" role="status"><span className="regia-published-state-mark" aria-hidden="true">✓</span><div><strong>Classifica pubblicata</strong><p>Visibile su telefoni e schermo sala.</p></div></div> : <><button className="action" type="button" disabled={scoringPublishPending || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible} onClick={() => void handlePublishScoring()}>{scoringPublishPending ? 'Pubblicazione…' : 'Pubblica classifica'}</button><p className="regia-action-note">{!finalScoringProgress ? 'Verifico le risposte.' : finalScoringProgress.submitted < finalScoringProgress.eligible ? `Mancano ${finalScoringProgress.eligible - finalScoringProgress.submitted} ricostruzioni.` : 'Puoi pubblicare.'}</p></>}{tableScoringResults?.filter((result) => result.score !== null).map((result) => <p key={result.table_number} className="mt-3 text-text">Tavolo {result.table_number}: {result.score ?? '—'} punti, posizione {result.rank ?? '—'}</p>)}</section>}
+              {overview.narrative_phase === 'reveal' && <section id="regia-scoring-results" className="regia-command-panel mt-6" aria-labelledby="scoring-publication-title"><header className="regia-command-panel-header"><h2 id="scoring-publication-title">Classifica</h2><span>{finalScoringProgress ? `${finalScoringProgress.submitted}/${finalScoringProgress.eligible}` : '—'}</span></header><p className="regia-phase-note">Pubblicala dopo aver svelato il Bugiardo. Appare sui telefoni e sullo schermo sala.</p>{tableScoringResults?.length ? <div className="regia-published-state" role="status"><span className="regia-published-state-mark" aria-hidden="true">✓</span><div><strong>Classifica pubblicata</strong><p>Visibile su telefoni e schermo sala.</p></div></div> : <><button className="action" type="button" disabled={scoringPublishPending || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible} onClick={() => void handlePublishScoring()}>{scoringPublishPending ? 'Pubblicazione…' : 'Pubblica classifica'}</button><p className="regia-action-note">{!finalScoringProgress ? 'Verifico le risposte.' : finalScoringProgress.submitted < finalScoringProgress.eligible ? `Mancano ${finalScoringProgress.eligible - finalScoringProgress.submitted} voti.` : 'Puoi pubblicare.'}</p></>}{tableScoringResults?.filter((result) => result.score !== null).map((result) => <p key={result.table_number} className="mt-3 text-text">Tavolo {result.table_number}: {result.score ?? '—'} punti, posizione {result.rank ?? '—'}</p>)}</section>}
               {overview.narrative_phase === "briefing" && overview.briefing_title && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-briefing-title">
                   <p className="text-sm text-muted">Briefing</p>
@@ -558,10 +562,10 @@ export default function AdminGamePage() {
               )}
               {overview.narrative_phase === "discovery" && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-clues-title">
-                  <p className="text-sm text-muted">Frammenti dei tavoli</p>
-                  <h2 id="staff-clues-title" className="sr-only">Frammenti dei tavoli</h2>
+                  <h2 id="staff-clues-title" className="text-sm text-muted">Frammenti dei tavoli</h2>
+                  {!clues?.length && <p className="mt-3 regia-action-note" role="status">Questo scenario non ha frammenti per i tavoli: i giocatori leggono solo gli indizi che rilasci.</p>}
                   <div className="mt-4 grid gap-4">
-                    {Array.from({ length: 5 }, (_, index) => {
+                    {Array.from({ length: overview.table_count }, (_, index) => {
                       const clue = clues?.find((item) => item.table_number === index + 1);
                       return <article key={index + 1} className="border-t border-border pt-3 first:border-t-0 first:pt-0"><h3 className="font-semibold">Tavolo {index + 1}</h3>{clue ? <><p className="mt-1 font-semibold text-primary">{clue.title}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{clue.body}</p></> : <p className="mt-1 text-sm text-muted">Nessun frammento disponibile.</p>}</article>;
                     })}

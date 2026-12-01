@@ -36,6 +36,7 @@ html, body { min-width: 320px; overflow-x: clip; }
 body { margin: 0; min-height: 100svh; background: #000; line-height: 1.5; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 img, svg, video { display: block; max-width: 100%; height: auto; }
 button, input, select, textarea { font: inherit; color: inherit; max-width: 100%; }
+input[type="range"] { accent-color: var(--red); min-height: 44px; cursor: pointer; }
 button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
@@ -171,12 +172,12 @@ legend { padding: 0; }
 
 /* role */
 .role-reveal-panel { flex: 1; display: grid; gap: 1.1rem; align-content: center; text-align: center; }
-.role-card { width: 100%; min-height: min(58svh, 460px); }
+.role-card { width: 100%; min-height: min(58svh, 460px); container-type: inline-size; }
 .role-card.is-covered { display: grid; place-content: center; justify-items: center; gap: .5rem; padding: 1.5rem; border: 0; background: var(--red); color: #fff; text-align: center; overflow: hidden; position: relative; align-content: end; }
 .role-card-cta { position: relative; font-family: var(--display); font-size: 1.75rem; line-height: 1.1; }
 .role-card-note { font-weight: 600; }
 .role-card.is-open { align-content: center; text-align: left; gap: 1rem; padding: 2rem 1.5rem; }
-.role-card.is-open .role-reveal-name { font-size: clamp(2.5rem, 12.4vw, 3.9rem); overflow-wrap: anywhere; }
+.role-card.is-open .role-reveal-name { font-size: clamp(1.9rem, 11cqi, 3.9rem); line-height: 1; overflow-wrap: normal; hyphens: manual; }
 .role-card-goal { font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
 .role-card-partner { padding: .6rem .8rem; background: var(--ink); color: var(--bone); justify-self: start; }
 .role-card ul { display: grid; gap: .5rem; }
@@ -229,6 +230,8 @@ legend { padding: 0; }
 .player-final-vote-submitted .player-final-vote-status { color: #8d1020; font-weight: 700; }
 .player-final-scoring { padding-top: 2.2rem; border-top: 5px solid var(--red); }
 .player-final-scoring-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.player-theory-saved { margin: 0; padding: .75rem .9rem; border-left: 3px solid var(--color-success, #6fcf97); background: rgba(255,255,255,.04); color: var(--color-text); font-size: .92rem; line-height: 1.45; }
+.player-theory-saved strong { display: block; color: var(--color-success, #6fcf97); }
 .player-final-scoring-choice { min-height: 52px; padding: .7rem .9rem; border: 2px solid #f1e8da; background: #000; text-align: left; line-height: 1.35; }
 .player-final-scoring-choice.is-selected { background: var(--red); color: #fff; font-weight: 600; }
 .player-final-scoring-choice:disabled:not(.is-selected) { opacity: .5; }
@@ -273,18 +276,18 @@ legend { padding: 0; }
 @keyframes paper { from { transform: translate(60%, 70svh) rotate(28deg); } }
 
 /* reveal */
-.reveal-gate { position: relative; flex: 1; display: grid; align-content: end; gap: 1rem; }
-.reveal-gate-figure { position: absolute; top: -.6rem; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); bottom: 50%; padding-right: 8%; overflow: hidden; background: var(--red); display: flex; align-items: end; justify-content: flex-end; }
-.reveal-gate-figure .liar { height: 94%; }
+.reveal-gate { position: relative; flex: 1; display: grid; align-content: space-between; gap: 1rem; }
+.reveal-gate-figure { position: relative; margin: -.6rem calc(-1 * var(--gutter)) 0; height: clamp(8rem, 34svh, 20rem); padding-right: 8%; overflow: hidden; background: var(--red); display: flex; align-items: end; justify-content: flex-end; }
+.reveal-gate-figure .liar { height: 94%; width: auto; max-width: none; }
 .reveal-gate-words { display: grid; gap: 1rem; }
-.reveal-gate h2 { font-size: clamp(2.9rem, 13.5vw, 4.2rem); }
+.reveal-gate h2 { font-size: clamp(2.3rem, 11vw, 4rem); }
 .reveal-gate p { font-size: 1.1rem; }
 .reveal-flash { position: fixed; inset: 0; z-index: 60; background: var(--red); opacity: 0; pointer-events: none; }
 .reveal-votes li { position: relative; display: grid; gap: .15rem; }
 .reveal-votes li span { font-weight: 600; }
 .reveal-votes i { height: 16px; background: var(--bone); clip-path: polygon(0 0, 100% 42%, 100% 60%, 0 100%); transform-origin: 0 50%; animation: grow .9s .4s cubic-bezier(.34, 1.4, .5, 1) both; }
 .reveal-votes li:first-child i { background: var(--red); }
-.reveal-gate .action { min-height: 64px; font-family: var(--display); font-weight: 400; font-size: 1.5rem; }
+.reveal-gate .action { min-height: 64px; font-weight: 800; font-size: 1.3rem; }
 .reveal-open { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 .player-reveal-person { display: grid; gap: 1.1rem; margin: -.6rem calc(var(--gutter) * -1) 0; padding: 2.4rem var(--gutter) 2rem; background: var(--red); position: relative; }
 .player-reveal-panel > .player-overline { display: none; }
@@ -523,10 +526,11 @@ dd { margin: 0; font-weight: 700; text-align: right; }
 /* One screen whatever the name: capped by its longest word, by how many words stack, and by the room's height. */
 .stage h1.stage-liar { font-size: max(1.5rem, min(14vw, calc(100vw / var(--longest, 8)), calc(48svh / var(--words, 1)))); color: #fff; text-wrap: wrap; }
 .stage-reveal .action { font-family: var(--display); font-weight: 400; font-size: clamp(1.3rem, 2.4vw, 2.6rem); padding: 1.4rem 2.6rem; z-index: 1; }
-.stage-ranking { display: flex; flex-wrap: wrap; gap: 0 2.4em; font-size: clamp(1rem, 1.7vw, 2rem); }
+.stage-ranking { display: flex; flex-wrap: wrap; gap: .6em 2em; font-size: clamp(1.3rem, 2.6vw, 3.2rem); }
 .stage-ranking li { display: flex; align-items: baseline; gap: .7em; padding: .6em 0; }
 .stage-ranking span, .stage-ranking strong { font-family: var(--display); font-weight: 400; font-size: 1.3em; }
-.stage-ranking .is-winner { padding-inline: 1.1em; background: var(--bone); color: var(--ink); }
+.stage-ranking .is-winner { padding-inline: 1.1em; background: var(--bone); color: var(--ink); font-size: 1.25em; }
+.stage-ranking small { font-size: .55em; opacity: .75; }
 .stage > .stage-fullscreen { position: absolute; z-index: 2; top: 1.2vw; right: 1.2vw; min-height: 44px; padding: 0 1rem; border: 0; background: none; color: var(--color-muted); opacity: .6; }
 .stage > .stage-fullscreen { color: #fff; z-index: 4; }
 .stage-fullscreen:hover, .stage-fullscreen:focus-visible { opacity: 1; }
@@ -584,8 +588,8 @@ dd { margin: 0; font-weight: 700; text-align: right; }
   .role-card { min-height: 0; }
   .role-card.is-covered { padding-block: 1rem; }
   .role-card.is-covered .liar { height: 40svh; width: auto; }
-  .reveal-gate { align-content: center; min-height: 64svh; }
-  .reveal-gate-figure { top: 0; bottom: 0; left: 0; right: 58%; }
+  .reveal-gate { grid-template-rows: none; align-content: center; min-height: 64svh; }
+  .reveal-gate-figure { position: absolute; margin: 0; height: auto; top: 0; bottom: 0; left: 0; right: 58%; }
   .reveal-gate-words { margin-left: 46%; }
   .reveal-gate h2 { font-size: 2.2rem; }
   .curtain-line { max-width: none; font-size: 1rem; }
@@ -686,13 +690,13 @@ dd { margin: 0; font-weight: 700; text-align: right; }
 .player-final-vote .show-countdown { margin: .2rem 0 .6rem; }
 
 /* show: player screens share the live-show buttons and titles. Regia keeps its own sober style. */
-:is(.player-page, .page) .action::before { background: linear-gradient(90deg, var(--show-red), #ff5a3d); clip-path: inset(0 round 14px); box-shadow: var(--show-glow); }
-:is(.player-page, .page) .action:hover::before { clip-path: inset(0 round 14px); filter: brightness(1.08); }
-:is(.player-page, .page) .action:disabled { color: var(--show-muted); }
-:is(.player-page, .page) .action:disabled::before, :is(.player-page, .page) .action:disabled:hover::before { background: var(--show-panel); box-shadow: none; clip-path: inset(0 round 14px); filter: none; }
-:is(.player-page, .page) .action-secondary { color: #e6e6ef; }
-:is(.player-page, .page) .action-secondary::before { background: var(--show-panel); box-shadow: inset 0 0 0 1px var(--show-line); }
-:is(.player-page, .page) .action-secondary:disabled { color: var(--show-muted); }
+:is(.player-page, .page, .home) .action::before { background: linear-gradient(90deg, var(--show-red), #ff5a3d); clip-path: inset(0 round 14px); box-shadow: var(--show-glow); }
+:is(.player-page, .page, .home) .action:hover::before { clip-path: inset(0 round 14px); filter: brightness(1.08); }
+:is(.player-page, .page, .home) .action:disabled { color: var(--show-muted); }
+:is(.player-page, .page, .home) .action:disabled::before, :is(.player-page, .page, .home) .action:disabled:hover::before { background: var(--show-panel); box-shadow: none; clip-path: inset(0 round 14px); filter: none; }
+:is(.player-page, .page, .home) .action-secondary { color: #e6e6ef; }
+:is(.player-page, .page, .home) .action-secondary::before { background: var(--show-panel); box-shadow: inset 0 0 0 1px var(--show-line); }
+:is(.player-page, .page, .home) .action-secondary:disabled { color: var(--show-muted); }
 .player-page .player-stage h2, .page .page-heading h1, .page .entry h1 { font-family: var(--body); font-weight: 800; letter-spacing: -.02em; }
 .player-page .player-final-scoring-choice.is-selected, .player-page .player-choice-card.is-selected { box-shadow: var(--show-glow); }
-@media (prefers-reduced-motion: reduce) { :is(.player-page, .page) .action::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.player-page, .page, .home) .action::before { transition: none; } }

@@ -53,8 +53,8 @@ export const gameActs: Record<NarrativePhase, GameAct> = {
   },
   final_vote: {
     numeral: 'VII', name: 'Il verdetto', line: 'Un nome. Nessun ripensamento.', minutes: 10,
-    script: 'Basta parlare. Ognuno vota da solo, in silenzio. Scegliete un nome e ricostruite la bugia.',
-    watch: 'Attendi tutti i voti e tutte le ricostruzioni.',
+    script: 'Basta parlare. Ognuno vota da solo, in silenzio. Un nome, e quanto siete sicuri.',
+    watch: 'Attendi tutti i voti prima di passare alla verità.',
   },
   reveal: {
     numeral: 'VIII', name: 'La verità', line: 'La verità lascia sempre tracce.', minutes: 15,

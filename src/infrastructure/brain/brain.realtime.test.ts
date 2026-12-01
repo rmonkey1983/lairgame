@@ -68,6 +68,34 @@ describe('Brain Realtime Integration v0.14', () => {
     expect(bridge.getStatus()).toBe('LIVE')
   })
 
+  it('reads what the Players did: their theories and votes reach the metrics and the snapshot', async () => {
+    const fakeClient = client()
+    const store = persistence()
+    const other = { ...player, playerId: 'p2' }
+    const twoPlayers = (): BrainRealtimeContext => ({
+      ...context(),
+      input: { sessionId, phase: 'INVESTIGATION', players: [player, other], tables: [{ tableId: 't1', playerIds: ['p1', 'p2'] }] },
+    })
+    store.loadSuspicionState = vi.fn(async () => createSuspicionGraph(['p1', 'p2']))
+    store.loadTrustState = vi.fn(async () => createTrustGraph(['p1', 'p2']))
+    const snapshots: Array<{ metrics: { suspicionCoverage: number | null }; suspicionGraph: { edges: unknown[] }; events: { events: unknown[] } }> = []
+    const loadPlayerSignals = vi.fn(async () => [{ signalId: 's1', kind: 'TABLE_THEORY' as const, actorPlayerId: 'p1', targetPlayerId: 'p2', confidence: 'HIGH' as const, narrativePhase: 'comparison', occurredAt: '2026-11-30T10:00:00Z' }])
+    const bridge = createLiveBrainRealtime(fakeClient as never, store, sessionId, { loadContext: async () => twoPlayers(), loadPlayerSignals, onSnapshot: (value) => snapshots.push(value as never) })
+    await bridge.start()
+    expect(loadPlayerSignals).toHaveBeenCalled()
+    expect(snapshots[0]?.metrics.suspicionCoverage).toBe(0.5)
+    expect(snapshots[0]?.suspicionGraph.edges).toHaveLength(1)
+    expect(snapshots[0]?.events.events).toHaveLength(1)
+  })
+
+  it('keeps working on staff inputs alone when the Player signals cannot be read', async () => {
+    const snapshots: unknown[] = []
+    const bridge = createLiveBrainRealtime(client() as never, persistence(), sessionId, { loadContext: async () => context(), loadPlayerSignals: async () => { throw new Error('offline') }, onSnapshot: (value) => snapshots.push(value) })
+    await bridge.start()
+    expect(snapshots).toHaveLength(1)
+    expect(bridge.getStatus()).toBe('LIVE')
+  })
+
   it('deduplicates repeated notifications and keeps deterministic proposals out of execution', async () => {
     const fakeClient = client()
     const store = persistence()

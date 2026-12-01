@@ -3103,6 +3103,18 @@ export type Database = {
           evidence_choices: Json
         }[]
       }
+      load_staff_brain_player_signals: {
+        Args: { game_code: string }
+        Returns: {
+          actor_player_id: string
+          confidence: string
+          narrative_phase: string
+          occurred_at: string
+          signal_id: string
+          signal_kind: string
+          target_player_id: string
+        }[]
+      }
       load_staff_final_scoring_progress: {
         Args: { game_code: string }
         Returns: {

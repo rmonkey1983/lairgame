@@ -181,7 +181,7 @@ export default function AdminStagePage() {
         <div className="stage-qr"><QrCode value={joinUrl} label="QR per entrare nella partita" /><p>{joinUrl.replace(/^https?:\/\//, '')}</p></div>
       </section>
         : phase === 'reveal' ? <section className="stage-truth" aria-live="assertive">
-          {liar ? <><p className="stage-line">Il Bugiardo era</p><h1 className="stage-liar" style={nameShape(liar)}>{liar}</h1>{ranked.length > 0 && <ol className="stage-ranking">{ranked.map((row) => <li key={row.table_number} className={row.rank === 1 ? 'is-winner' : ''}><span>{row.rank ?? '-'}</span>Tavolo {row.table_number}<strong>{row.score ?? '-'}</strong></li>)}</ol>}</>
+          {liar ? <><p className="stage-line">Il Bugiardo era</p><h1 className="stage-liar" style={nameShape(liar)}>{liar}</h1>{ranked.length > 0 && <ol className="stage-ranking">{ranked.map((row) => <li key={row.table_number} className={row.rank === 1 ? 'is-winner' : ''}><span>{row.rank ?? '-'}</span>Tavolo {row.table_number}<strong>{row.score ?? '-'}</strong><small>punti</small></li>)}</ol>}</>
             : <div className="stage-question"><h1>Qualcuno vi ha mentito.</h1><button className="action" type="button" disabled={unveilingNow} onClick={() => void unveil()}>Svela il Bugiardo</button></div>}
         </section>
           : <section className="stage-act" key={phase}>

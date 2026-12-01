@@ -23,6 +23,8 @@ type Props = {
 
 const confidenceLabels = { LOW: 'poco sicuri', MEDIUM: 'abbastanza sicuri', HIGH: 'molto sicuri' } as const
 const MAX_EVIDENCE = 2
+/** Scenario labels are full sentences; inside the summary they lose their closing full stop. */
+const sentence = (text: string) => text.trim().replace(/[.\s]+$/, '')
 
 export default function PlayerTableTheoryPanel({ checkpoint, entries, candidates, options, selectedPlayerId, confidence, reason, selectedCentralLieId = null, selectedEvidenceIds = [], submitting, error, onPlayer, onConfidence, onReason, onCentralLie, onEvidence, onSubmit }: Props) {
   const finalTheory = checkpoint === 'CHECKPOINT_2'
@@ -34,7 +36,6 @@ export default function PlayerTableTheoryPanel({ checkpoint, entries, candidates
     <p className="player-overline">Teoria del tavolo, {finalTheory ? '2 di 2' : '1 di 2'}</p>
     <h2 id={`table-theory-${checkpoint}`}>{finalTheory ? 'La versione del tavolo.' : 'Chi vi convince meno?'}</h2>
     <p className="player-copy">{finalTheory ? 'Una risposta per tutto il tavolo: menzogna centrale e prove valgono punti per tutti voi.' : 'Scegliete una teoria insieme.'}</p>
-    {latest && <p className="mt-4 text-sm text-muted">Ultima teoria: {latest.suspectedPlayerName}, {confidenceLabels[latest.confidence]}, {latest.reason}{latest.centralLieLabel ? `. Menzogna: ${latest.centralLieLabel}` : ''}{latest.evidenceIds.length > 0 ? `. Prove: ${latest.evidenceIds.map(evidenceLabel).join('; ')}` : ''}</p>}
     <div className="mt-6 grid gap-4">
       <fieldset className="field"><legend>Sospetto</legend>
         <div className="player-choice-grid" role="group" aria-label="Sospetto del tavolo">
@@ -65,7 +66,8 @@ export default function PlayerTableTheoryPanel({ checkpoint, entries, candidates
         <textarea id={`theory-reason-${checkpoint}`} className="form-input" maxLength={280} placeholder="Quale dettaglio vi ha fatto dubitare?" value={reason} onChange={(event) => onReason(event.target.value)} />
       </label>
       {error && <p className="text-danger" role="alert">{error}</p>}
-      <button className="action" type="button" disabled={submitting || !ready} onClick={onSubmit}>{submitting ? 'Salvataggio…' : 'Salva teoria'}</button>
+      {latest && <p className="player-theory-saved" role="status"><strong>Teoria salvata</strong> {[latest.suspectedPlayerName, confidenceLabels[latest.confidence], latest.reason, latest.centralLieLabel && `menzogna: ${latest.centralLieLabel}`, latest.evidenceIds.length > 0 && `prove: ${latest.evidenceIds.map(evidenceLabel).map(sentence).join('; ')}`].filter(Boolean).map((part) => sentence(String(part))).join(' · ')}</p>}
+      <button className="action" type="button" disabled={submitting || !ready} onClick={onSubmit}>{submitting ? 'Salvataggio…' : latest ? 'Aggiorna teoria' : 'Salva teoria'}</button>
     </div>
   </section>
 }

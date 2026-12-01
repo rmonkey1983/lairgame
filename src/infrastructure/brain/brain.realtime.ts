@@ -5,6 +5,8 @@ import { buildRegiaProposalFromDirector } from '../../domain/brain/brain.regia'
 import { evaluateLiveDirector, type DirectorProposal, type LiveDirectorContext } from '../../domain/brain/brain.director'
 import type { BrainEventStore } from '../../domain/brain/brain.events'
 import type { SuspicionGraph } from '../../domain/brain/brain.suspicion'
+import { logger } from '../../lib/logging/logger'
+import { mergePlayerSignals, type PlayerSignal } from '../../domain/brain/brain.player-signals'
 import type { TrustGraph } from '../../domain/brain/brain.trust'
 import type { BrainInput, BrainState, ScenarioTruth } from '../../domain/brain/brain.types'
 import type { RegiaProposal } from '../../domain/brain/brain.regia'
@@ -55,6 +57,8 @@ export type LiveBrainAIState = {
 
 export type BrainRealtimeOptions = {
   loadContext: (sessionId: string) => Promise<BrainRealtimeContext>
+  /** Theories and votes saved by the Players; without them the Brain sees only staff inputs. */
+  loadPlayerSignals?: () => Promise<readonly PlayerSignal[]>
   onSnapshot?: (snapshot: LiveBrainSnapshot) => void
   onStatus?: (status: BrainRealtimeStatus) => void
   onError?: (error: unknown, kind: 'hydration' | 'subscription' | 'reconciliation' | 'evaluation') => void
@@ -155,13 +159,16 @@ export function createLiveBrainRealtime(client: Client, persistence: BrainPersis
     const context = await options.loadContext(sessionId)
     if (context.input.sessionId !== sessionId) throw new Error('BRAIN_SESSION_MISMATCH')
     const playerIds = context.input.players.map((player) => player.playerId)
-    const [events, trustGraph, suspicionGraph, persistedProposals, missionOutcomes] = await Promise.all([
+    const [persistedEvents, trustGraph, persistedSuspicion, persistedProposals, missionOutcomes, signals] = await Promise.all([
       persistence.loadBrainEvents(sessionId),
       persistence.loadTrustState(sessionId, playerIds),
       persistence.loadSuspicionState(sessionId, playerIds),
       persistence.loadRegiaProposals(sessionId),
       persistence.loadMissionOutcomes(sessionId),
+      // A failed read of Player signals must not blind the Brain: it falls back to staff inputs.
+      options.loadPlayerSignals ? options.loadPlayerSignals().catch((cause: unknown) => { logger.warn('Brain Player signals unavailable', { cause }); return [] }) : Promise.resolve([]),
     ])
+    const { events, suspicionGraph } = mergePlayerSignals({ events: persistedEvents, suspicionGraph: persistedSuspicion, signals })
     const metricsContext: BrainMetricsContext = {
       ...(context.metricsContext ?? {}),
       eventStore: events,

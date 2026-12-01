@@ -29,4 +29,15 @@ describe('PlayerTableTheoryPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Busta aperta prima' }))
     expect(onCentralLie).toHaveBeenCalledWith('WHAT_OK')
   })
+
+  it('confirms the saved theory next to the save button, without doubled full stops', () => {
+    const entry = { id: 't1', gameId: 'g', gameTableId: 'tb', tableNumber: 1, checkpoint: 'CHECKPOINT_2' as const, revision: 2, phase: 'deliberation', suspectedPlayerId: 'p2', suspectedPlayerName: 'Ada', confidence: 'MEDIUM' as const, reason: 'Ha cambiato orario.', centralLieId: 'L1', centralLieLabel: 'La busta è stata aperta.', evidenceIds: ['E1'], createdAt: '2026-11-30T10:00:00Z' }
+    const options = { centralLieChoices: [{ id: 'L1', label: 'La busta è stata aperta.' }], evidenceChoices: [{ id: 'E1', label: 'Il nastro adesivo.' }] }
+    render(<PlayerTableTheoryPanel checkpoint="CHECKPOINT_2" entries={[entry]} candidates={[{ playerId: 'p2', displayName: 'Ada' }]} options={options} selectedPlayerId="" confidence="MEDIUM" reason="" submitting={false} error={null} onPlayer={vi.fn()} onConfidence={vi.fn()} onReason={vi.fn()} onSubmit={vi.fn()} />)
+    const saved = screen.getByRole('status')
+    expect(saved).toHaveTextContent('Teoria salvata')
+    expect(saved).toHaveTextContent('Ada')
+    expect(saved.textContent).not.toMatch(/\.\.|\.;|\.\s*\./)
+    expect(saved.compareDocumentPosition(screen.getByRole('button', { name: 'Aggiorna teoria' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

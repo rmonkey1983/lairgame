@@ -404,8 +404,23 @@ describe('PlayerShellPage', () => {
     renderShell()
     expect(await screen.findByRole('heading', { name: 'Sei dentro, Giulia.' })).toBeInTheDocument()
     expect(await screen.findByText('23')).toBeInTheDocument()
-    expect(screen.getByText('a tavola')).toBeInTheDocument()
+    expect(screen.getByText('in sala')).toBeInTheDocument()
     expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+  })
+
+  it('hides the target table box when the scenario names no table to compare with', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'comparison', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator', role_acknowledged: true, comparison_title: 'Confronto', comparison_body: 'Parlate con gli altri tavoli.', comparison_target_table_number: null, comparison_instruction: null } })
+    renderShell()
+    expect(await screen.findByRole('heading', { name: 'Confronto' })).toBeInTheDocument()
+    expect(screen.queryByText('Tavolo obiettivo')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Tavolo\s*$/ })).not.toBeInTheDocument()
+  })
+
+  it('hides the pressure route box when the scenario names no table under pressure', async () => {
+    getState.mockResolvedValue({ ok: true, value: { game_id: 'game-1', lifecycle: 'live', narrative_phase: 'pressure', nickname: 'Player', table_number: 1, seat_number: 1, role: 'investigator', role_acknowledged: true, pressure_title: 'Pressione', pressure_body: 'Fate una domanda precisa.', pressure_target_table_number: null, pressure_route_title: null, pressure_instruction: null } })
+    renderShell()
+    expect(await screen.findByRole('heading', { name: 'Pressione' })).toBeInTheDocument()
+    expect(screen.queryByText('Tavolo sotto pressione')).not.toBeInTheDocument()
   })
 
   it('shows the act, its clock and the two pulses during an act', async () => {
