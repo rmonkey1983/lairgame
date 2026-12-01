@@ -15,6 +15,13 @@ import { buildBrainAIRequest, evaluateWithBrainAI, selectDirectorProposalFromAI,
 
 type Client = SupabaseClient
 
+/** A proposal id is deterministic: a duplicate insert or a payload drift means it already exists. */
+function isProposalSavedElsewhere(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code
+  const message = error instanceof Error ? error.message : ''
+  return code === '23505' || code === 'PROPOSAL_ID_CONFLICT' || message.includes('PROPOSAL_ID_CONFLICT')
+}
+
 export type BrainRealtimeStatus = 'IDLE' | 'HYDRATING' | 'LIVE' | 'RECONNECTING' | 'ERROR' | 'STOPPED'
 export type BrainRealtimeChangeRelevance = 'BRAIN_RELEVANT' | 'REGIA_STATUS_ONLY' | 'IRRELEVANT'
 
@@ -187,12 +194,20 @@ export function createLiveBrainRealtime(client: Client, persistence: BrainPersis
       missionContext: { ...context.missionContext, phase: evaluation.state.phase, players: evaluation.state.players, trustGraph, suspicionGraph },
     }
     const directorProposals = evaluateLiveDirector(directorContext)
-    const nextProposals = [...persistedProposals]
+    let nextProposals = [...persistedProposals]
+    let savedElsewhere = false
     for (const directorProposal of directorProposals) {
       const prepared = buildRegiaProposalFromDirector(directorProposal, directorContext)
       if (!prepared.valid || nextProposals.some((proposal) => proposal.id === prepared.proposal.id)) continue
-      nextProposals.push(await persistence.saveRegiaProposal(sessionId, prepared.proposal, directorContext))
+      try {
+        nextProposals.push(await persistence.saveRegiaProposal(sessionId, prepared.proposal, directorContext))
+      } catch (error) {
+        // Another Control Room (or an overlapping evaluation) saved this proposal first: the stored one wins.
+        if (!isProposalSavedElsewhere(error)) throw error
+        savedElsewhere = true
+      }
     }
+    if (savedElsewhere) nextProposals = await persistence.loadRegiaProposals(sessionId)
     nextProposals.sort((a, b) => a.id.localeCompare(b.id))
     const next: Omit<LiveBrainSnapshot, 'revision'> = {
       sessionId,

@@ -13,6 +13,8 @@ Assumere player curioso, sessione anonima rubata, client manipolato, replay/dopp
 - Service-role key e secret mai nel browser.
 - Commands transazionali con preconditions, idempotency e audit.
 - Broadcast privato su `game:{game_id}`, payload minimo senza stato autoritativo o segreti; receive autorizzato da membership Staff attiva o ownership Player del Game, senza policy client di invio.
+- Rivelazione con via della Regia: in fase `reveal` le RPC Player del risultato (`load_my_reveal`, `load_my_final_reveal`, `load_my_final_reveal_v2_compat`, aggregati e indizi chiave) non restituiscono ruoli finché la Regia non chiama `unveil_liar` (Control Room o schermo sala). `games.liar_unveiled_at` si azzera uscendo dalla fase; un game `completed` resta leggibile.
+- Offerte di ruolo: mai a Player segnati assenti; il Bugiardo solo a chi ha almeno un altro Player presente al tavolo, così il Complice è sempre possibile.
 
 ## Privacy and recovery
 

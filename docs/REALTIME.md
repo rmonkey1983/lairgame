@@ -16,6 +16,8 @@ Il topic è private e il receive è autorizzato su `realtime.messages`: Staff at
 
 Realtime comunica cambiamento, non stato. Nessun polling o Presence in questa milestone; il fallback è il refetch iniziale/azione manuale della Regia.
 
+I wake-up arrivano a raffica (voti, teorie, ingressi): Control Room e telefoni li raggruppano con `coalesceWakeups` (`src/lib/realtime/coalesce.ts`). Il primo wake ricarica subito, i successivi nella finestra diventano un solo ricaricamento finale (Regia 750 ms; Player 600 ms più fino a 400 ms casuali per non colpire il server tutti insieme). Il via alla rivelazione (`unveil_liar`) invia il normale `game_state_changed` sul topic del Game.
+
 L’assegnazione ruoli invia un solo Broadcast privato `game_state_changed` sul topic `game:<game_id>` dopo il commit logico; il payload contiene solo `kind` e non è fonte di verità.
 
 Anche la submission di un final vote invia soltanto il wake-up `staff_progress_changed`, ascoltato solo dalla Regia; la Regia ricarica il read model Staff e il Player, se necessario, ricarica esclusivamente il proprio voto. Il lock finale registra uno snapshot DB, ma non introduce un nuovo evento Realtime.

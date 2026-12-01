@@ -1,6 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 
 const dbUrl = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+// This script writes fixtures and disables triggers: refuse any non-local database.
+let dbHost = '';
+try { dbHost = new URL(dbUrl).hostname; } catch { /* rejected below */ }
+if (!['127.0.0.1', 'localhost'].includes(dbHost)) {
+  process.stderr.write('run-v052b-concurrency: refusing non-local database target\n');
+  process.exit(1);
+}
 const gameId = 'f5200000-0000-0000-0000-000000000001';
 const eventId = 'f5200000-0000-0000-0000-000000000002';
 const playerId = 'f5200000-0000-0000-0000-000000000003';

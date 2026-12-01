@@ -19,6 +19,9 @@ describe('Regia copy', () => {
     expect(evidenceReleasedNotice(0)).toBe('Nessun indizio nuovo da inviare in questa fase.')
     expect(evidenceReleasedNotice(1)).toBe('Indizio inviato a 1 giocatore.')
     expect(evidenceReleasedNotice(4)).toBe('Indizi inviati a 4 giocatori.')
+    expect(evidenceReleasedNotice(4, 4)).toBe('Indizi inviati a 4 giocatori.')
+    expect(evidenceReleasedNotice(4, 6)).toBe('Indizi inviati a 4 giocatori su 6. Gli altri li ascoltano al tavolo.')
+    expect(evidenceReleasedNotice(1, 6)).toBe('Indizio inviato a 1 giocatore su 6. Gli altri li ascoltano al tavolo.')
   })
 
   it('moves the MC on once the ranking is out', () => {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AdminStagePage from './AdminStagePage'
 
 const getRoles = vi.hoisted(() => vi.fn())
+const unveilLiar = vi.hoisted(() => vi.fn())
 const phase = vi.hoisted(() => ({ current: 'reveal' }))
 const loadStaffRoomPulse = vi.hoisted(() => vi.fn())
 const audio = vi.hoisted(() => ({ unlocked: false, unlock: vi.fn(() => Promise.resolve(true)), preload: vi.fn(() => Promise.resolve()), playCue: vi.fn(), playMusic: vi.fn(), speak: vi.fn(() => Promise.resolve()), setVolume: vi.fn(), setMuted: vi.fn(), dispose: vi.fn() }))
@@ -13,6 +14,7 @@ vi.mock('../../domain/session/staff.game.realtime', () => ({ subscribeToStaffGam
 vi.mock('../../domain/session/staff.game.read', () => ({
   getStaffGameOverview: () => Promise.resolve({ ok: true, value: { id: 'game-1', code: 'TEST01', lifecycle: 'live', narrative_phase: phase.current, table_count: 5, player_count: 30 } }),
   getStaffGameRoles: getRoles,
+  unveilLiar,
   getStaffFinalVoteProgress: () => Promise.resolve({ ok: true, value: { submitted: 0, eligible: 0, locked: false } }),
   getStaffTableScoringResults: () => Promise.resolve({ ok: true, value: [] }),
 }))
@@ -30,6 +32,7 @@ async function unveil(nickname: string) {
 
 beforeEach(() => {
   phase.current = 'reveal'
+  unveilLiar.mockResolvedValue({ ok: true, value: { unveiledAt: '2026-12-01T20:00:00Z' } })
   audio.unlocked = false
   sessionStorage.clear()
   loadStaffRoomPulse.mockImplementation(() => Promise.resolve({ ok: true, value: { phase: phase.current, phaseChangedAtMs: Date.now() - 60_000, serverOffsetMs: 0, arrivedCount: 12, deliveredEvidenceCount: 0, audio: { volume: 0.8, muted: false }, tables: [{ tableNumber: 1, pulse: 0.9 }, { tableNumber: 2, pulse: null }] } }))
@@ -37,6 +40,17 @@ beforeEach(() => {
 
 describe('AdminStagePage', () => {
   afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+  it('records the go on the server before showing the Liar, and shows nothing if it fails', async () => {
+    unveilLiar.mockResolvedValue({ ok: false, error: { userMessage: 'Accesso Regia non autorizzato.' } })
+    getRoles.mockResolvedValue({ ok: true, value: [{ player_id: 'p', nickname: 'Carla', table_number: 1, seat_number: 1, role: 'liar', role_acknowledged: true }] })
+    renderStage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Svela il Bugiardo' }))
+    expect(unveilLiar).toHaveBeenCalledWith('TEST01')
+    expect(await screen.findByText('Accesso Regia non autorizzato.')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Carla' })).toBeNull()
+    expect(getRoles).not.toHaveBeenCalled()
+  })
 
   it('sizes the liar name by its longest word and word count', async () => {
     const heading = await unveil('Massimiliano Quattrocchi Bevilacqua')

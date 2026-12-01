@@ -52,7 +52,7 @@ export const gameActs: Record<NarrativePhase, GameAct> = {
     watch: 'Verifica la seconda teoria di ogni tavolo prima di aprire il voto.',
   },
   final_vote: {
-    numeral: 'VII', name: 'Il verdetto', line: 'Un nome. Nessun ripensamento.', minutes: 10,
+    numeral: 'VII', name: 'Il verdetto', line: 'Un nome. Sceglietelo da soli.', minutes: 10,
     script: 'Basta parlare. Ognuno vota da solo, in silenzio. Un nome, e quanto siete sicuri.',
     watch: 'Attendi tutti i voti prima di passare alla verità.',
   },

@@ -44,7 +44,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select is((select status from public.load_my_final_reveal('REVEAL01')), 'UNAVAILABLE', 'pre-reveal response is unavailable');
 select is((select liar_player_id from public.load_my_final_reveal('REVEAL01')), null::uuid, 'pre-reveal response contains no roles');
 reset role;
-update public.games set narrative_phase = 'reveal' where id = 'a0000000-0000-0000-0000-000000000081';
+update public.games set narrative_phase = 'reveal', liar_unveiled_at = now() where id in ('a0000000-0000-0000-0000-000000000081', 'a0000000-0000-0000-0000-000000000082');
 set local role authenticated;
 select is((select status from public.load_my_final_reveal('REVEAL01')), 'AVAILABLE', 'reveal response is available');
 select is((select liar_display_name from public.load_my_final_reveal('REVEAL01')), 'Geni', 'LIAR display name is authoritative');

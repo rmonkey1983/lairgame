@@ -3,6 +3,13 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 const dbUrl = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:55422/postgres'
+// This script writes fixtures into the database: refuse any non-local target.
+let dbHost = ''
+try { dbHost = new URL(dbUrl).hostname } catch { /* rejected below */ }
+if (!['127.0.0.1', 'localhost'].includes(dbHost)) {
+  process.stderr.write('run-milestone-0-4b-concurrency: refusing non-local database target\n')
+  process.exit(1)
+}
 const roleGame = 'a0000000-0000-0000-0000-00000000b401'
 const roleEvent = 'e0000000-0000-0000-0000-00000000b401'
 const roleTable1 = 'b0000000-0000-0000-0000-00000000b401'

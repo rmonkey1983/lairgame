@@ -135,6 +135,7 @@ function mapReadError<T>(error: { message: string }): Result<T> {
     STAFF_AUTH_REQUIRED: { code: 'FORBIDDEN', message: 'Accesso Staff richiesto.' },
     STAFF_ACCESS_DENIED: { code: 'FORBIDDEN', message: 'Accesso Regia non autorizzato.' },
     REVEAL_NOT_READY: { code: 'CONFLICT', message: 'La classifica sarà disponibile dopo la Rivelazione.' },
+    REVEAL_PHASE_REQUIRED: { code: 'CONFLICT', message: 'Puoi svelare il Bugiardo solo durante la Rivelazione.' },
     GAME_NOT_FOUND: { code: 'NOT_FOUND', message: 'Partita non trovata.' },
   }
   const mapped = messages[error.message]
@@ -230,6 +231,23 @@ export async function getStaffTableScoringResults(gameCode: string): Promise<Res
   const { data, error } = await staffSupabaseClient.rpc('load_staff_table_scoring_results' as never, { game_code: gameCode } as never)
   if (error) { logger.warn('Staff table scoring load failed', { cause: error }); return mapReadError(error) }
   return ok((data ?? []) as unknown as StaffTableScoringResult[])
+}
+
+/** When the Regia gave the go for the reveal: phones may show the Liar only from that moment. */
+export type StaffLiarUnveil = { unveiledAt: string | null }
+
+export async function unveilLiar(gameCode: string): Promise<Result<StaffLiarUnveil>> {
+  if (!staffSupabaseClient) return unavailable<StaffLiarUnveil>()
+  const { data, error } = await staffSupabaseClient.rpc('unveil_liar' as never, { game_code: gameCode } as never) as { data: { liar_unveiled_at: string | null }[] | null; error: { message: string } | null }
+  if (error) { logger.warn('Staff liar unveil failed', { cause: error }); return mapReadError(error) }
+  return ok({ unveiledAt: data?.[0]?.liar_unveiled_at ?? null })
+}
+
+export async function getLiarUnveil(gameCode: string): Promise<Result<StaffLiarUnveil>> {
+  if (!staffSupabaseClient) return unavailable<StaffLiarUnveil>()
+  const { data, error } = await staffSupabaseClient.rpc('get_liar_unveil' as never, { game_code: gameCode } as never) as { data: { liar_unveiled_at: string | null }[] | null; error: { message: string } | null }
+  if (error) { logger.warn('Staff liar unveil read failed', { cause: error }); return mapReadError(error) }
+  return ok({ unveiledAt: data?.[0]?.liar_unveiled_at ?? null })
 }
 
 export async function getStaffTableTheories(gameCode: string): Promise<Result<StaffTableTheory[]>> {

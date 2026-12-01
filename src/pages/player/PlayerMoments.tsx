@@ -100,7 +100,7 @@ export function RevealGate({ open, onOpen, children }: { open: boolean; onOpen: 
     <div className="reveal-gate-figure"><Liar nose={0.45} /></div>
     <div className="reveal-gate-words">
       <h2 id="reveal-gate-title">Qualcuno vi ha mentito per tutta la sera.</h2>
-      <p>Aspettate il via della Regia, poi svelate insieme.</p>
+      <p>La Regia ha dato il via. Svelate insieme.</p>
       <button className="action" type="button" onClick={unveil}>Svela il Bugiardo</button>
     </div>
     <span className="reveal-flash" aria-hidden="true" />

@@ -30,6 +30,8 @@ import {
   getStaffFinalVoteProgress,
   getStaffFinalScoringProgress,
   getStaffTableScoringResults,
+  getLiarUnveil,
+  unveilLiar,
   publishStaffTableScoring,
   getStaffTableTheories,
   getStaffPlayerFeedback,
@@ -63,6 +65,7 @@ import { RegiaDashboardGrid } from "../../components/admin/RegiaDashboardGrid";
 import { PlayerRecoveryPanel } from "../../components/admin/PlayerRecoveryPanel";
 import { StageAudioControl } from "../../components/admin/StageAudioControl";
 import { attemptsLabel, evidenceReleasedNotice } from "../../components/admin/regia-copy";
+import { coalesceWakeups } from "../../lib/realtime/coalesce";
 
 const lifecycleLabels: Record<GameLifecycle, string> = {
   draft: "Bozza",
@@ -132,6 +135,8 @@ export default function AdminGamePage() {
   const [finalVoteProgress, setFinalVoteProgress] = useState<StaffFinalVoteProgress | null>(null);
   const [finalScoringProgress, setFinalScoringProgress] = useState<StaffFinalScoringProgress | null>(null);
   const [tableScoringResults, setTableScoringResults] = useState<StaffTableScoringResult[] | null>(null);
+  const [liarUnveiledAt, setLiarUnveiledAt] = useState<string | null>(null);
+  const [unveilPending, setUnveilPending] = useState(false);
   const [scoringPublishPending, setScoringPublishPending] = useState(false);
   const [tableTheories, setTableTheories] = useState<StaffTableTheory[] | null>(null);
   const [playerFeedback, setPlayerFeedback] = useState<StaffPlayerFeedback[] | null>(null);
@@ -235,6 +240,20 @@ export default function AdminGamePage() {
     else if (overviewPhaseRef.current === 'reveal') setError(r.error.userMessage);
     return r;
   }, [gameCode]);
+  const loadLiarUnveil = useCallback(async () => {
+    if (!gameCode || overviewPhaseRef.current !== 'reveal') { setLiarUnveiledAt(null); return null; }
+    const r = await getLiarUnveil(gameCode);
+    if (r.ok) setLiarUnveiledAt(r.value.unveiledAt);
+    return r;
+  }, [gameCode]);
+  async function handleUnveilLiar() {
+    if (!gameCode || unveilPending) return;
+    setUnveilPending(true); setError(null);
+    const r = await unveilLiar(gameCode);
+    if (r.ok) { setLiarUnveiledAt(r.value.unveiledAt); setNotice('Via dato: i telefoni possono svelare il Bugiardo.'); }
+    else setError(r.error.userMessage);
+    setUnveilPending(false);
+  }
   async function handlePublishScoring() {
     if (!gameCode || scoringPublishPending) return;
     setScoringPublishPending(true); setError(null);
@@ -278,16 +297,19 @@ export default function AdminGamePage() {
       overviewPhaseRef.current = r.value.narrative_phase as NarrativePhase;
       void loadAuthorityStatus();
       setError(null);
-      void Promise.all([loadRoster(), loadRoles(), loadRoleSelection(), loadExclusions(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
-      unsubscribe = subscribeToStaffGameState(r.value.id, () => {
-        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadRoleSelection(), loadExclusions(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback()]);
-      });
+      void Promise.all([loadRoster(), loadRoles(), loadRoleSelection(), loadExclusions(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback(), loadLiarUnveil()]);
+      // A burst of broadcasts (votes, theories, joins) becomes one reload of the Control Room.
+      const wake = coalesceWakeups(() => {
+        void Promise.all([loadOverview(), loadAuthorityStatus(), loadRoster(), loadRoles(), loadRoleSelection(), loadExclusions(), loadClues(), loadComparisons(), loadPressureRoutes(), loadMissions(), loadFinalVoteProgress(), loadFinalScoringProgress(), loadTableScoringResults(), loadTableTheories(), loadPlayerFeedback(), loadLiarUnveil()]);
+      }, 750);
+      const stop = subscribeToStaffGameState(r.value.id, wake);
+      unsubscribe = () => { wake.cancel(); stop(); };
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadRoleSelection, loadExclusions, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadFinalScoringProgress, loadTableScoringResults, loadTableTheories, loadPlayerFeedback]);
+  }, [gameCode, loadOverview, loadAuthorityStatus, loadRoster, loadRoles, loadRoleSelection, loadExclusions, loadClues, loadComparisons, loadPressureRoutes, loadMissions, loadFinalVoteProgress, loadFinalScoringProgress, loadTableScoringResults, loadTableTheories, loadPlayerFeedback, loadLiarUnveil]);
   useEffect(() => {
     if (!gameCode || !roleSelection || !['SELECTING_LIAR', 'SELECTING_ACCOMPLICE'].includes(roleSelection.status)) return;
     const poll = window.setInterval(() => { void advanceRoleSelection(gameCode, crypto.randomUUID()).then(() => Promise.all([loadRoleSelection(), loadRoles()])); }, 2000);
@@ -395,7 +417,7 @@ export default function AdminGamePage() {
     try {
       const release = await releaseBblScenarioEvidence(gameCode);
       await Promise.all([loadOverview(), loadRoster(), loadClues()]);
-      setNotice(evidenceReleasedNotice(release.deliveredCount));
+      setNotice(evidenceReleasedNotice(release.deliveredCount, overview?.player_count));
     } catch (cause) {
       setError(cause instanceof BblScenarioRuntimePersistenceError && cause.code === 'RELEASE_FAILED' ? 'Impossibile rilasciare i frammenti in questa fase.' : 'Impossibile rilasciare i frammenti.');
     } finally {
@@ -545,6 +567,7 @@ export default function AdminGamePage() {
                   {overview.narrative_phase === 'lobby' && roleSelection && <p className="regia-action-note" role="status">{roleSelection.status === 'COMPLETED' ? 'Selezione ruoli completata.' : roleSelection.status === 'BLOCKED' ? 'Nessun candidato disponibile: parla con i Player e riavvia la selezione.' : `Selezione in corso: ${roleSelection.selection_role === 'liar' ? 'Bugiardo' : 'Complice'}, ${attemptsLabel(roleSelection.attempt_count)}.`}{roleSelection.incomplete_profiles > 0 ? ` ${roleSelection.incomplete_profiles} profili incompleti.` : ''}</p>}
                 </>}
               >
+              {overview.narrative_phase === 'reveal' && <section className="regia-command-panel mt-6" aria-labelledby="liar-unveil-title"><header className="regia-command-panel-header"><h2 id="liar-unveil-title">Via alla rivelazione</h2><span>{liarUnveiledAt ? 'DATO' : 'IN ATTESA'}</span></header>{liarUnveiledAt ? <div className="regia-published-state" role="status"><span className="regia-published-state-mark" aria-hidden="true">✓</span><div><strong>Via dato</strong><p>I telefoni possono svelare il Bugiardo.</p></div></div> : <><p className="regia-phase-note">I telefoni mostrano il Bugiardo solo dopo il tuo via. Lo dai anche premendo «Svela il Bugiardo» sullo schermo sala.</p><button className="action" type="button" disabled={unveilPending} onClick={() => void handleUnveilLiar()}>{unveilPending ? 'Invio…' : 'Dai il via ai telefoni'}</button></>}</section>}
               {overview.narrative_phase === 'reveal' && <section id="regia-scoring-results" className="regia-command-panel mt-6" aria-labelledby="scoring-publication-title"><header className="regia-command-panel-header"><h2 id="scoring-publication-title">Classifica</h2><span>{finalScoringProgress ? `${finalScoringProgress.submitted}/${finalScoringProgress.eligible}` : '—'}</span></header><p className="regia-phase-note">Pubblicala dopo aver svelato il Bugiardo. Appare sui telefoni e sullo schermo sala.</p>{tableScoringResults?.length ? <div className="regia-published-state" role="status"><span className="regia-published-state-mark" aria-hidden="true">✓</span><div><strong>Classifica pubblicata</strong><p>Visibile su telefoni e schermo sala.</p></div></div> : <><button className="action" type="button" disabled={scoringPublishPending || !finalScoringProgress || finalScoringProgress.submitted < finalScoringProgress.eligible} onClick={() => void handlePublishScoring()}>{scoringPublishPending ? 'Pubblicazione…' : 'Pubblica classifica'}</button><p className="regia-action-note">{!finalScoringProgress ? 'Verifico le risposte.' : finalScoringProgress.submitted < finalScoringProgress.eligible ? `Mancano ${finalScoringProgress.eligible - finalScoringProgress.submitted} voti.` : 'Puoi pubblicare.'}</p></>}{tableScoringResults?.filter((result) => result.score !== null).map((result) => <p key={result.table_number} className="mt-3 text-text">Tavolo {result.table_number}: {result.score ?? '—'} punti, posizione {result.rank ?? '—'}</p>)}</section>}
               {overview.narrative_phase === "briefing" && overview.briefing_title && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-briefing-title">
@@ -563,7 +586,7 @@ export default function AdminGamePage() {
               {overview.narrative_phase === "discovery" && (
                 <section className="admin-narrative-card mt-6 border border-border p-4" aria-labelledby="staff-clues-title">
                   <h2 id="staff-clues-title" className="text-sm text-muted">Frammenti dei tavoli</h2>
-                  {!clues?.length && <p className="mt-3 regia-action-note" role="status">Questo scenario non ha frammenti per i tavoli: i giocatori leggono solo gli indizi che rilasci.</p>}
+                  {!clues?.length && <p className="mt-3 regia-action-note" role="status">In questo scenario gli indizi arrivano ai singoli giocatori: premi «Rilascia frammenti disponibili».</p>}
                   <div className="mt-4 grid gap-4">
                     {Array.from({ length: overview.table_count }, (_, index) => {
                       const clue = clues?.find((item) => item.table_number === index + 1);

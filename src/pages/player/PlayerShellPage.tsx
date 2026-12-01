@@ -1,3 +1,4 @@
+import { coalesceWakeups } from '../../lib/realtime/coalesce'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PageShell } from '../../components/common/PageShell'
@@ -235,11 +236,15 @@ export default function PlayerShellPage() {
   const refetchReveal = useCallback(() => {
     if (!gameCode || (state?.narrative_phase !== 'reveal' && state?.lifecycle !== 'completed')) return
     setRevealError(null)
-    void Promise.all([loadMyFinalReveal(gameCode), loadMySimplifiedRevealAggregates(gameCode), loadMySimplifiedRevealKeyEvidence(gameCode)]).then(([result, aggregateResult, keyEvidenceResult]) => {
-      if (result.ok) setReveal(result.value)
-      else setRevealError(result.error.userMessage)
-      if (aggregateResult.ok) setRevealAggregates(aggregateResult.value)
-      if (keyEvidenceResult.ok) setRevealKeyEvidence(keyEvidenceResult.value)
+    // The reveal comes first: until the Regia gives the go there is nothing else to fetch.
+    void loadMyFinalReveal(gameCode).then((result) => {
+      if (!result.ok) { setRevealError(result.error.userMessage); return }
+      setReveal(result.value)
+      if (!result.value) return
+      void Promise.all([loadMySimplifiedRevealAggregates(gameCode), loadMySimplifiedRevealKeyEvidence(gameCode)]).then(([aggregateResult, keyEvidenceResult]) => {
+        if (aggregateResult.ok) setRevealAggregates(aggregateResult.value)
+        if (keyEvidenceResult.ok) setRevealKeyEvidence(keyEvidenceResult.value)
+      })
       void loadMyTableScoringResults(gameCode).then((scoringResult) => { if (scoringResult.ok) setTableScoringResults(scoringResult.value.filter((row) => row.score !== null)) }).catch(() => undefined)
     })
   }, [gameCode, state?.lifecycle, state?.narrative_phase])
@@ -396,7 +401,10 @@ export default function PlayerShellPage() {
   const gameId = state?.game_id
   useLayoutEffect(() => {
     if (!gameId) return undefined
-    return subscribeToPlayerGameState(gameId, () => refetchRef.current())
+    // Thirty phones wake on the same broadcast: collapse bursts and spread the trailing reload.
+    const wake = coalesceWakeups(() => refetchRef.current(), 600, 400)
+    const stop = subscribeToPlayerGameState(gameId, wake)
+    return () => { wake.cancel(); stop() }
   }, [gameId])
 
   // The final-vote snapshot is an external authoritative source; sync it when the phase enters/re-enters final_vote.
@@ -446,7 +454,7 @@ export default function PlayerShellPage() {
     if (state.narrative_phase === 'final_vote') return <><PlayerFinalVotePanel countdown={countdown} candidates={finalVoteCandidatesWithAvatars} selectedTargetId={selectedFinalVoteTarget} confidence={selectedFinalVoteConfidence} submittedVote={finalVote} loading={finalVoteLoading} submitting={finalVoteSubmitting} error={finalVoteError ?? finalScoringError} onSelect={(id) => { finalVoteDirty.current = true; setSelectedFinalVoteTarget(id) }} onConfidence={(value) => { finalVoteDirty.current = true; setSelectedFinalVoteConfidence(value) }} onSubmit={() => void handleFinalVoteSubmit()} /></>
     if (state.narrative_phase === 'reveal' || state.lifecycle === 'completed') {
       const tiedWinners = tableScoringResults.filter((result) => result.rank === 1).length > 1
-      return feedbackOpen ? <PlayerFeedbackPanel key={feedback?.updatedAt ?? 'new'} existing={feedback} submitting={feedbackSubmitting} error={feedbackError} onSubmit={(input) => void handleFeedbackSubmit(input)} /> : reveal ? <RevealGate open={revealOpen} onOpen={() => setRevealOpen(true)}><PlayerRevealPanel reveal={reveal} aggregates={revealAggregates} keyEvidence={revealKeyEvidence} liarAvatarPath={avatarPathFor(reveal.liar_player_id)} />{tableScoringResults.length > 0 && <section className="player-leaderboard" aria-labelledby="leaderboard-title"><div className="player-leaderboard-heading"><div><h2 id="leaderboard-title" className="player-leaderboard-title mt-3 text-3xl font-semibold text-primary">{tiedWinners ? 'Tavoli vincitori' : 'Il tavolo vincitore'}</h2><p className="player-leaderboard-summary">{tiedWinners ? 'Parità: i tavoli condividono la stessa posizione.' : 'Ha ricostruito la verità meglio di tutti.'}</p></div></div><ol className="player-leaderboard-list">{tableScoringResults.map((result) => <li key={result.tableNumber} className={result.rank === 1 ? 'is-winner' : ''}><span className="player-leaderboard-table">Tavolo {result.tableNumber}</span><strong>{result.score ?? '—'} punti</strong><span className="player-leaderboard-rank">Posizione {result.rank ?? '—'}{tableScoringResults.filter((other) => other.rank !== null && other.rank === result.rank).length > 1 ? ', Parità' : result.rank === 1 ? ', Vincitore' : ''}</span></li>)}</ol></section>}</RevealGate> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><h2 id="waiting-title">La rivelazione è in preparazione</h2><p className="player-copy">{revealError ?? 'Attendi il risultato ufficiale della partita.'}</p></section>
+      return feedbackOpen ? <PlayerFeedbackPanel key={feedback?.updatedAt ?? 'new'} existing={feedback} submitting={feedbackSubmitting} error={feedbackError} onSubmit={(input) => void handleFeedbackSubmit(input)} /> : reveal ? <RevealGate open={revealOpen} onOpen={() => setRevealOpen(true)}><PlayerRevealPanel reveal={reveal} aggregates={revealAggregates} keyEvidence={revealKeyEvidence} liarAvatarPath={avatarPathFor(reveal.liar_player_id)} />{tableScoringResults.length > 0 && <section className="player-leaderboard" aria-labelledby="leaderboard-title"><div className="player-leaderboard-heading"><div><h2 id="leaderboard-title" className="player-leaderboard-title mt-3 text-3xl font-semibold text-primary">{tiedWinners ? 'Tavoli vincitori' : 'Il tavolo vincitore'}</h2><p className="player-leaderboard-summary">{tiedWinners ? 'Parità: i tavoli condividono la stessa posizione.' : 'Ha ricostruito la verità meglio di tutti.'}</p></div></div><ol className="player-leaderboard-list">{tableScoringResults.map((result) => <li key={result.tableNumber} className={result.rank === 1 ? 'is-winner' : ''}><span className="player-leaderboard-table">Tavolo {result.tableNumber}</span><strong>{result.score ?? '—'} punti</strong><span className="player-leaderboard-rank">Posizione {result.rank ?? '—'}{tableScoringResults.filter((other) => other.rank !== null && other.rank === result.rank).length > 1 ? ', Parità' : result.rank === 1 ? ', Vincitore' : ''}</span></li>)}</ol></section>}</RevealGate> : <section className="player-waiting-moment" aria-labelledby="waiting-title"><h2 id="waiting-title">Qualcuno vi ha mentito per tutta la sera.</h2><p className="player-copy">{revealError ?? 'Aspettate il via della Regia: svelerete il Bugiardo tutti insieme.'}</p></section>
     }
     if (state.narrative_phase === 'deliberation') return <section className="player-waiting-moment" aria-labelledby="waiting-title"><h2 id="waiting-title">Adesso guardatevi negli occhi.</h2><span className="sr-only">Segui la Regia</span><p className="player-copy">Confrontate ciò che sapete. La Regia vi avviserà quando cambia qualcosa.</p></section>
     if (state.narrative_phase === 'briefing') return <section className="player-primary-moment" aria-labelledby="briefing-title"><h2 id="briefing-title">{state.briefing_title}</h2><p className="player-copy">{state.briefing_body}</p></section>

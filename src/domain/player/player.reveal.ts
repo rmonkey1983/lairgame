@@ -48,31 +48,30 @@ function mapError(error: { message: string }): Result<never> {
     GAME_NOT_FOUND: { code: 'NOT_FOUND', userMessage: 'Partita non trovata.' },
     PLAYER_NOT_JOINED: { code: 'PLAYER_NOT_JOINED', userMessage: 'La tua presenza nella partita non è più attiva.' },
     REVEAL_NOT_READY: { code: 'CONFLICT', userMessage: 'La rivelazione non è ancora disponibile.' },
+    REVEAL_AWAITING_REGIA: { code: 'CONFLICT', userMessage: 'Aspettate il via della Regia.' },
   }
   const mapped = safe[error.message]
   return fail(appError(mapped?.code ?? 'UNKNOWN', mapped?.userMessage ?? 'Rivelazione non disponibile.', { cause: error, retryable: !mapped }))
 }
 
+/** The server holds the outcome back until the Regia gives the go: until then there is nothing to show. */
+const awaitingRegia = (error: { message: string } | null) => error?.message === 'REVEAL_AWAITING_REGIA'
+
 export async function loadMyFinalReveal(gameCode: string): Promise<Result<PlayerFinalReveal | null>> {
   if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
-  const { data, error } = await playerSupabaseClient.rpc('load_my_final_reveal', { game_code: gameCode })
-  if (error?.message === 'REVEAL_NOT_READY') {
-    const compat = await playerSupabaseClient.rpc('load_my_final_reveal_v2_compat' as never, { game_code: gameCode } as never) as { data: PlayerFinalReveal[] | null; error: { message: string } | null }
-    if (!compat.error) {
-      const compatRow = compat.data?.[0]
-      if (!compatRow) return ok(null)
-      return ok(compatRow as PlayerFinalReveal)
-    }
-  }
+  // One read for both scenario kinds: the server picks the projection, so no request fails on purpose.
+  const { data, error } = await playerSupabaseClient.rpc('load_my_reveal' as never, { game_code: gameCode } as never) as { data: Array<Omit<PlayerFinalReveal, 'status'> & { status: string }> | null; error: { message: string } | null }
+  if (awaitingRegia(error)) return ok(null)
   if (error) { logger.warn('Player final reveal failed', { cause: error }); return mapError(error) }
   const row = data?.[0]
-  if (!row || row.status === 'UNAVAILABLE') return ok(null)
+  if (!row || row.status !== 'AVAILABLE') return ok(null)
   return ok(row as PlayerFinalReveal)
 }
 
 export async function loadMySimplifiedRevealAggregates(gameCode: string): Promise<Result<PlayerRevealAggregates | null>> {
   if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
   const { data, error } = await playerSupabaseClient.rpc('load_my_simplified_reveal_aggregates', { game_code: gameCode })
+  if (awaitingRegia(error)) return ok(null)
   if (error) { logger.warn('Player reveal aggregates failed', { cause: error }); return mapError(error) }
   const row = data?.[0]
   if (!row || row.status !== 'AVAILABLE') return ok(null)
@@ -82,6 +81,7 @@ export async function loadMySimplifiedRevealAggregates(gameCode: string): Promis
 export async function loadMySimplifiedRevealKeyEvidence(gameCode: string): Promise<Result<PlayerRevealKeyEvidence[]>> {
   if (!playerSupabaseClient) return fail(appError('TEMPORARY_UNAVAILABLE', 'Servizio di gioco non configurato.'))
   const { data, error } = await playerSupabaseClient.rpc('load_my_simplified_reveal_key_evidence', { game_code: gameCode })
+  if (awaitingRegia(error)) return ok([])
   if (error) { logger.warn('Player reveal key evidence failed', { cause: error }); return mapError(error) }
   const row = data?.[0] as { status?: string; key_evidence?: unknown } | undefined
   if (!row || row.status !== 'AVAILABLE' || !Array.isArray(row.key_evidence)) return ok([])

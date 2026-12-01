@@ -11,7 +11,7 @@ import { loadStaffRoomPulse, type StaffRoomPulse } from '../../domain/game/game.
 import { pickNarratorLine } from '../../domain/narrator/narrator.pick'
 import { createStageAudio } from '../../lib/audio/stage-audio'
 import { decideStageNarration } from './stage-narration'
-import { getStaffFinalVoteProgress, getStaffGameOverview, getStaffGameRoles, getStaffTableScoringResults, type StaffFinalVoteProgress, type StaffGameOverview, type StaffTableScoringResult } from '../../domain/session/staff.game.read'
+import { getStaffFinalVoteProgress, getStaffGameOverview, getStaffGameRoles, getStaffTableScoringResults, unveilLiar, type StaffFinalVoteProgress, type StaffGameOverview, type StaffTableScoringResult } from '../../domain/session/staff.game.read'
 import { subscribeToStaffGameState } from '../../domain/session/staff.game.realtime'
 import { gsap, motionOk, useGSAP } from '../../lib/motion'
 
@@ -90,6 +90,9 @@ export default function AdminStagePage() {
   const unveil = useCallback(async () => {
     if (unveiling.current) return
     unveiling.current = true
+    // The go is recorded first: only then do the phones receive the Liar's identity.
+    const go = await unveilLiar(gameCode)
+    if (!go.ok) { unveiling.current = false; setError(go.error.userMessage); return }
     const r = await getStaffGameRoles(gameCode)
     const name = r.ok ? r.value.find((player) => player.role === 'liar')?.nickname : null
     if (!name) { unveiling.current = false; setError(r.ok ? 'Il Bugiardo non risulta assegnato.' : r.error.userMessage); return }

@@ -90,6 +90,8 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000743'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000743","role":"authenticated","is_anonymous":false}',true);
 select * from public.transition_game_narrative_phase('V074','final_vote','reveal','10000000-0000-0000-0000-000000000741'::uuid);
 select is((select bool_and(locked) from public.load_staff_final_theory_v2_results('V074')),true,'phase boundary locks V2 theory');
+-- The Regia gives the go before Players can read the outcome.
+select * from public.unveil_liar('V074');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000741',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000741","role":"authenticated","is_anonymous":true}',true);
 select is((select source_kind from public.load_my_final_reveal('V074')), 'BBL_SCENARIO', 'Player reveal uses the V2 projection');

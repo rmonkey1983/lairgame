@@ -11,9 +11,12 @@ export function attemptsLabel(count: number): string {
   return `${count} ${count === 1 ? 'tentativo' : 'tentativi'}`
 }
 
-export function evidenceReleasedNotice(deliveredCount: number): string {
+export function evidenceReleasedNotice(deliveredCount: number, playerCount?: number): string {
   if (deliveredCount === 0) return 'Nessun indizio nuovo da inviare in questa fase.'
-  return deliveredCount === 1 ? 'Indizio inviato a 1 giocatore.' : `Indizi inviati a ${deliveredCount} giocatori.`
+  const sent = deliveredCount === 1 ? 'Indizio inviato a 1 giocatore' : `Indizi inviati a ${deliveredCount} giocatori`
+  // Clues go to some Players per table: say so, so the MC knows the others listen at the table.
+  if (playerCount && playerCount > deliveredCount) return `${sent} su ${playerCount}. Gli altri li ascoltano al tavolo.`
+  return `${sent}.`
 }
 
 export function revealNextStep(rankingPublished: boolean): [string, string] {
