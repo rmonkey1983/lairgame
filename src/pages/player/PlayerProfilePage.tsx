@@ -92,7 +92,7 @@ export default function PlayerProfilePage() {
 
   const progress = profileProgress(avatarComplete, step, steps.length)
   return <PageShell title="Come vuoi stare nel gioco?" hideHeading>
-    <PlayerAppShell phase={progress.label} progress={progress.progress} progressPercent={progress.percent} phaseMood="phase-profile" className="player-profile-app">
+    <PlayerAppShell phase={progress.label} progressPercent={progress.percent} phaseMood="phase-profile" className="player-profile-app">
       {loading && <p className="mt-8 text-muted" role="status">Caricamento profilo…</p>}
       {!loading && error && !profile.participationLevel && <div className="mt-8"><p className="text-danger" role="alert">{error}</p><Link className="action action-secondary form-action mt-6 w-fit" to={`/play/${gameCode}`}>Torna al join</Link></div>}
       {!loading && joinState && !avatarComplete && <PlayerAvatarStep gameCode={gameCode!} join={joinState} initialAvatarPath={avatarPath} onComplete={(path) => { setAvatarPath(path); setAvatarComplete(true) }} />}

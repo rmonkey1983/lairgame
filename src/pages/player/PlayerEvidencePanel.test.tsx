@@ -61,7 +61,7 @@ describe('PlayerEvidencePanel', () => {
     listMine.mockResolvedValueOnce([])
     cleanup()
     render(<PlayerEvidencePanel gameId="game-1" />)
-    expect(await screen.findByText('Nessun altro indizio raccolto')).toBeInTheDocument()
+    expect(await screen.findByText('Nessun indizio raccolto, per ora.')).toBeInTheDocument()
   })
 
   it('deduplicates and orders realtime deliveries, then reconciles on focus', async () => {

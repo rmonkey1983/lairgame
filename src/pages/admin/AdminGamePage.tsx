@@ -705,14 +705,14 @@ export default function AdminGamePage() {
             </>
           )}
           {resetConfirmationOpen && overview?.reset_enabled && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="reset-confirmation-title">
-              <div className="w-full max-w-lg border border-border bg-surface p-6 shadow-2xl">
+            <div className="regia-dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset-confirmation-title">
+              <div className="regia-dialog">
                 <p className="regia-kicker">Reset partita</p>
-                <h2 id="reset-confirmation-title" className="mt-2 text-2xl font-semibold text-primary">Vuoi resettare questa partita?</h2>
-                <p className="mt-4 leading-7 text-muted">I partecipanti e lo stato della serata corrente verranno rimossi.<br />Il game tornerà pronto per una nuova serata.</p>
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
-                  <button className="action action-secondary" type="button" onClick={() => setResetConfirmationOpen(false)}>ANNULLA</button>
-                  <button className="action" type="button" disabled={resetPending} onClick={() => void handleResetGame()}>RESETTA E PREPARA NUOVA SERATA</button>
+                <h2 id="reset-confirmation-title">Vuoi resettare questa partita?</h2>
+                <p>I partecipanti e lo stato della serata corrente verranno rimossi. Il game tornerà pronto per una nuova serata.</p>
+                <div className="regia-dialog-actions">
+                  <button className="action action-secondary" type="button" onClick={() => setResetConfirmationOpen(false)}>Annulla</button>
+                  <button className="action" type="button" disabled={resetPending} onClick={() => void handleResetGame()}>Resetta e prepara nuova serata</button>
                 </div>
               </div>
             </div>
