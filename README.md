@@ -31,8 +31,18 @@ Usare Node 22.12+ (versione 22), poi `npm ci`. Configurare `.env.local` con `VIT
 - `npm run build`: typecheck e build di produzione.
 - `npx supabase test db --local`: test database con Supabase locale avviato e migrazioni applicate. Dopo `npx supabase db reset --local` eseguire prima `npm run qa:test02-fixture`: ricrea lo Staff di test, i cinque Player anonimi di TEST02 (quattro al tavolo 1, uno al tavolo 2) e l'authority pubblicata che i test TEST02 si aspettano. Solo Supabase locale; se trova un fixture parziale si ferma e chiede il reset.
 - `npx supabase db lint --local --schema public,private --fail-on error`: controllo funzioni applicative.
+- `npx supabase functions serve`: Edge Function locali. Servono alla Regia per «Prepara lo scenario».
 
 `netlify.toml` configura la build e il fallback SPA per i percorsi diretti gestiti da `BrowserRouter`. Nessun deploy viene eseguito da questi controlli.
+
+## Scenari: la soluzione resta sul server
+
+Contenuto e soluzione degli scenari (`src/domain/scenario/scenario.canonical.ts`, risposte finali in `brain.final-theory-v2.ts`, fixture `test0X-authoritative-v2`) non arrivano mai al browser. La Regia chiede «prepara lo scenario» e lo costruisce la Edge Function `prepare-game-scenario`, con la sessione Staff di chi la chiama, quindi le RPC controllano comunque i permessi. Un test (`scenario.preparation.test.ts`) fallisce se un modulo caricato dall'app importa di nuovo questi file.
+
+Dopo aver modificato uno scenario o il suo builder:
+
+1. `npm run build:scenario-fn`: rigenera `supabase/functions/prepare-game-scenario/generated/scenario-preparation.js`.
+2. `npx supabase functions deploy prepare-game-scenario`: va eseguito anche al primo rilascio di questa funzione, prima della serata. Senza la funzione la Regia non può preparare nuovi scenari.
 
 ## Documentazione
 

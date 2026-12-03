@@ -13,7 +13,8 @@
     "qa:v073b": "node scripts/run-v073b-local-proof.mjs",
     "qa:v074a": "node scripts/run-v073b-local-proof.mjs",
     "qa:test02-fixture": "RUN_TEST02_LOCAL_FIXTURE=1 vitest run scripts/test02-local-fixture.test.ts",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:scenario-fn": "node scripts/build-scenario-function.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
