@@ -29,7 +29,9 @@
   --line: var(--color-border);
   --muted: var(--color-muted);
   --accent: var(--color-primary);
-  --accent-2: #ff5a3d;
+  /* button fill: darker than the neon so white text keeps 4.5:1 (WCAG AA) */
+  --cta-from: #e31b3a;
+  --cta-to: #d03c22;
   --accent-warm: #ff8a3d;
   --red: #d7142a;
   --red-deep: #5c0812;
@@ -84,7 +86,7 @@ legend { padding: 0; }
 .player-overline, .regia-kicker, .regia-panel-label { font-size: .86rem; font-weight: 600; color: var(--muted); }
 
 /* One button: neon red for the main move, dark panel for the alternative. The Regia gets a flat version below. */
-.action { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 54px; padding: .8rem 1.5rem; border: 0; border-radius: var(--radius); background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: var(--glow); color: #fff; font-weight: 800; line-height: 1.15; text-align: center; text-decoration: none; transition: filter .15s, box-shadow .15s; }
+.action { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 54px; padding: .8rem 1.5rem; border: 0; border-radius: var(--radius); background: linear-gradient(90deg, var(--cta-from), var(--cta-to)); box-shadow: var(--glow); color: #fff; font-weight: 800; line-height: 1.15; text-align: center; text-decoration: none; transition: filter .15s, box-shadow .15s; }
 .action:hover { filter: brightness(1.08); }
 .action:active { transform: scale(.97); }
 .action:disabled { opacity: .38; box-shadow: none; filter: saturate(.7); transform: none; }
@@ -664,7 +666,7 @@ dd { margin: 0; font-weight: 700; text-align: right; }
 .show-surface { background: var(--bg); color: #fff; }
 .show-title { font-family: var(--body); font-weight: 800; letter-spacing: -.02em; line-height: 1; }
 .show-act { margin: 0; font-size: .78rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); text-shadow: 0 0 10px var(--accent); }
-.show-action { display: block; width: 100%; min-height: 54px; padding: .85rem 1rem; border: 0; border-radius: var(--radius); background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 800; font-size: 1.05rem; box-shadow: var(--glow); }
+.show-action { display: block; width: 100%; min-height: 54px; padding: .85rem 1rem; border: 0; border-radius: var(--radius); background: linear-gradient(90deg, var(--cta-from), var(--cta-to)); color: #fff; font-weight: 800; font-size: 1.05rem; box-shadow: var(--glow); }
 .show-action:disabled { opacity: .38; box-shadow: none; filter: saturate(.7); }
 .show-action-secondary { display: block; width: 100%; min-height: 50px; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--color-text); font-weight: 700; }
 .show-countdown { display: flex; align-items: baseline; gap: .45rem; }

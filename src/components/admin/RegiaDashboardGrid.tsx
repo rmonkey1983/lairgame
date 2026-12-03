@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { getGameAct, gameActOrder } from '../../domain/game/game.acts'
+import { loadStaffRoomPulse } from '../../domain/game/game.pulse'
 import { MIN_SCENARIO_PLAYERS } from '../../domain/session/staff.game.scenario'
 import type { GameLifecycle, NarrativePhase } from '../../domain/game/game.types'
 import type { StaffFinalScoringProgress, StaffFinalVoteProgress, StaffGameOverview, StaffGameRosterPlayer, StaffGameRole } from '../../domain/session/staff.game.read'
@@ -54,21 +55,22 @@ function PhaseTimeline({ current, labels }: { current: NarrativePhase; labels: R
   </ol>
 }
 
-function readStart(key: string): number {
-  try {
-    const saved = Number(sessionStorage.getItem(key))
-    if (saved > 0) return saved
-    const now = Date.now()
-    sessionStorage.setItem(key, String(now))
-    return now
-  } catch { return Date.now() }
-}
+type PhaseClock = Readonly<{ phaseChangedAtMs: number; serverOffsetMs: number }>
 
-function ActTimer({ storageKey, minutes }: { storageKey: string; minutes: number }) {
-  const [start] = useState(() => readStart(storageKey))
+/** Same clock as the phones and the room screen: the server's phase start, corrected for this device's drift. */
+export function ActTimer({ gameCode, phase, minutes }: { gameCode: string; phase: NarrativePhase; minutes: number }) {
+  const [clock, setClock] = useState<PhaseClock | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => { const tick = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(tick) }, [])
-  const seconds = Math.max(0, Math.floor((now - start) / 1000))
+  useEffect(() => {
+    let active = true
+    void loadStaffRoomPulse(gameCode).then((result) => {
+      if (active && result.ok && result.value.phase === phase) setClock({ phaseChangedAtMs: result.value.phaseChangedAtMs, serverOffsetMs: result.value.serverOffsetMs })
+    })
+    const tick = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => { active = false; window.clearInterval(tick) }
+  }, [gameCode, phase])
+  if (!clock || !Number.isFinite(clock.phaseChangedAtMs)) return <p className="act-timer"><strong>--:--</strong><span>su {minutes} minuti consigliati</span></p>
+  const seconds = Math.max(0, Math.floor((now + clock.serverOffsetMs - clock.phaseChangedAtMs) / 1000))
   return <p className={`act-timer ${seconds > minutes * 60 ? 'is-over' : ''}`}><strong>{String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}</strong><span>su {minutes} minuti consigliati</span></p>
 }
 
@@ -147,7 +149,7 @@ export function RegiaDashboardGrid({ overview, roster, roles, phaseLabels, allow
       </Panel>
 
       <Panel id="script" title="Copione" meta={act.numeral === '0' ? undefined : `Atto ${act.numeral}`} className="regia-panel-script">
-        <ActTimer key={currentPhase} storageKey={`act:${overview.id}:${currentPhase}`} minutes={act.minutes} />
+        <ActTimer key={currentPhase} gameCode={overview.code} phase={currentPhase} minutes={act.minutes} />
         <blockquote>{act.script}</blockquote>
         <p className="regia-phase-note">{act.watch}</p>
       </Panel>
